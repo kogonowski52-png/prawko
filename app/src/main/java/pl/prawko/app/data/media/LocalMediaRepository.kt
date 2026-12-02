@@ -29,9 +29,12 @@ private const val MAX_IMAGE_DIMENSION = 16_384
 
 class LocalMediaRepository(context: Context) : MediaRepository {
     private val appContext = context.applicationContext
-    private val storage = MediaPackStore(File(appContext.noBackupFilesDir, "catalog-media"), ::parseManifest) {
-        StatFs(appContext.noBackupFilesDir.absolutePath).availableBytes
-    }
+    private val storage = MediaPackStore(
+        root = File(appContext.noBackupFilesDir, "catalog-media"),
+        parseManifest = ::parseManifest,
+        downloadCache = File(appContext.cacheDir, "catalog-media-download"),
+        availableSpace = { StatFs(appContext.noBackupFilesDir.absolutePath).availableBytes },
+    )
     private val legacyFolder = File(appContext.cacheDir, "catalog-media")
     private val validation = LruCache<String, Boolean>(4_096)
     private val installLock = Mutex()
@@ -78,10 +81,11 @@ class LocalMediaRepository(context: Context) : MediaRepository {
         expectedZipSha256: String,
         expectedPackId: String?,
         archiveBytes: Long?,
+        transfer: MediaPackTransfer? = null,
     ): MediaPackInstallation = withContext(Dispatchers.IO) {
         installLock.withLock {
             val context = currentCoroutineContext()
-            storage.install(datasetVersion, archive, expectedZipSha256.trim().lowercase(), expectedPackId, archiveBytes) {
+            storage.install(datasetVersion, archive, expectedZipSha256.trim().lowercase(), expectedPackId, archiveBytes, transfer) {
                 context.ensureActive()
             }.also { validation.evictAll() }
         }

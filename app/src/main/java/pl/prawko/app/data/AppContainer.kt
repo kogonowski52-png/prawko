@@ -52,6 +52,7 @@ class AppContainer(context: Context) {
     val examRepository: ExamRepository by lazy { RoomExamRepository(database) }
     internal val mediaRepository by lazy { LocalMediaRepository(appContext) }
     internal val mediaFolderImport by lazy { MediaFolderImport(appContext, mediaRepository) }
+    internal val mediaDownloader by lazy { createMediaDownloader(appContext, mediaRepository) }
 
     val preferencesRepository: PreferencesRepository by lazy {
         DataStorePreferencesRepository(appContext.prawkoPreferences)

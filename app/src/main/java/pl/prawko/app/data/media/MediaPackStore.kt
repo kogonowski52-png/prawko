@@ -32,6 +32,8 @@ internal data class MediaPackManifest(
 
 internal data class MediaPackFile(val path: String, val sizeBytes: Long)
 
+internal class MediaPackTransfer(val onBytesCopied: (Long) -> Unit, val onVerifying: () -> Unit)
+
 internal class MediaSpaceException(val requiredBytes: Long, val availableBytes: Long) :
     IOException("Za mało wolnego miejsca na multimedia.")
 
@@ -39,6 +41,7 @@ internal class MediaSpaceException(val requiredBytes: Long, val availableBytes: 
 internal class MediaPackStore(
     private val root: File,
     private val parseManifest: (String) -> MediaPackManifest,
+    private val downloadCache: File? = null,
     private val availableSpace: () -> Long,
 ) {
     private val pathIndex = linkedMapOf<String, Set<String>>()
@@ -56,6 +59,11 @@ internal class MediaPackStore(
 
     fun recoverInterruptedInstallations(datasetVersion: String) {
         require(MediaVersionPattern.matches(datasetVersion))
+        downloadCache?.let { cache ->
+            if (!File(cache, datasetVersion).deleteRecursively()) {
+                throw IOException("Nie udało się usunąć niedokończonego pobrania.")
+            }
+        }
         val versionFolder = File(root, datasetVersion)
         val interrupted = versionFolder.listFiles().orEmpty().filter { it.name.startsWith(WORK_PREFIX) }
         if (interrupted.isEmpty()) return
@@ -85,6 +93,7 @@ internal class MediaPackStore(
         expectedZipSha256: String,
         expectedPackId: String? = null,
         archiveBytes: Long? = null,
+        transfer: MediaPackTransfer? = null,
         checkpoint: () -> Unit = {},
     ): MediaPackInstallation {
         require(MediaVersionPattern.matches(datasetVersion)) { "Nieprawidłowa wersja katalogu." }
@@ -100,18 +109,21 @@ internal class MediaPackStore(
         ensureDirectory(File(versionFolder, "media"))
         val work = File(versionFolder, WORK_PREFIX + UUID.randomUUID())
         ensureDirectory(File(work, "media"))
+        val archiveFolder = if (transfer == null) work else File(requireNotNull(downloadCache), datasetVersion)
         var publishing = false
         var committed = false
         try {
             checkpoint()
-            val checkedZip = File(work, "archive.zip")
+            ensureDirectory(archiveFolder)
+            val checkedZip = File(archiveFolder, "archive.zip")
             val copied = checkedZip.outputStream().buffered().use { output ->
-                copyAndHash(archive, output, archiveBytes ?: MAX_MEDIA_PACK_BYTES, checkpoint)
+                copyAndHash(archive, output, archiveBytes ?: MAX_MEDIA_PACK_BYTES, checkpoint, transfer?.onBytesCopied)
             }
             require(archiveBytes == null || copied.size == archiveBytes) {
-                "Rozmiar ZIP-a zmienił się. Sprawdź folder ponownie."
+                "Odebrano niepełny ZIP lub jego rozmiar się zmienił."
             }
             require(copied.hash == expectedZipSha256) { "Suma SHA-256 archiwum się nie zgadza." }
+            transfer?.onVerifying?.invoke()
             val manifest = unpack(checkedZip, work, versionFolder, datasetVersion, expectedPackId, checkpoint)
             val receipt = File(work, "receipt")
             receipt.outputStream().bufferedWriter(Charsets.UTF_8).use {
@@ -133,6 +145,7 @@ internal class MediaPackStore(
             invalidateIndex(datasetVersion)
             return MediaPackInstallation(manifest.pack.packId, manifest.pack.files.size)
         } finally {
+            if (transfer != null) archiveFolder.deleteRecursively()
             // A killed process leaves the work directory as a recovery marker, even after moving some assets.
             if (publishing && !committed) {
                 recoverInterruptedInstallations(datasetVersion)
@@ -277,7 +290,13 @@ private fun ensureDirectory(file: File) {
 
 private data class CopyReceipt(val size: Long, val hash: String)
 
-private fun copyAndHash(source: InputStream, target: OutputStream?, limit: Long, checkpoint: () -> Unit): CopyReceipt {
+private fun copyAndHash(
+    source: InputStream,
+    target: OutputStream?,
+    limit: Long,
+    checkpoint: () -> Unit,
+    onBytesCopied: ((Long) -> Unit)? = null,
+): CopyReceipt {
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(64 * 1024)
     var size = 0L
@@ -289,6 +308,7 @@ private fun copyAndHash(source: InputStream, target: OutputStream?, limit: Long,
         require(size <= limit) { "Dane przekraczają dozwolony rozmiar paczki." }
         digest.update(buffer, 0, count)
         target?.write(buffer, 0, count)
+        onBytesCopied?.invoke(size)
     }
     return CopyReceipt(size, digest.digest().joinToString("") { "%02x".format(it) })
 }

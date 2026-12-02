@@ -72,6 +72,8 @@ Importer przyjmuje katalog kategorii B zapisany przez importer Prawko ze źród�
 
 W nauce przy pytaniach bez wymaganych mediów zobaczysz informację o brakującym zdjęciu lub filmie. Egzamin pomija takie pytania i wymaga odpowiedniej liczby dostępnych pytań w każdym koszyku. Katalog bez przygotowanych ścieżek do mediów pozwala przeglądać tekst pytań. Do odtwarzania zdjęć i filmów potrzebny jest katalog z przygotowanymi ścieżkami i odpowiadająca mu paczka ZIP. [Przygotowanie i instalacja paczek multimediów](docs/import-katalog-072026.md)
 
+Dla wersji `DEMO-2026-07-B-MEDIA-2` multimedia można pobrać przez HTTPS w **Ustawienia → Paczki multimediów → Pobierz multimedia**. [Instrukcja pobierania na Samsungu](docs/etap-8-pobieranie-multimediow-https.md#instalacja-na-samsungu)
+
 Lokalna kompilacja i testy wariantu testowego
 
 ```sh

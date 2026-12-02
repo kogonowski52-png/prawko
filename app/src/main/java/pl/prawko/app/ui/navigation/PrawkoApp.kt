@@ -37,6 +37,7 @@ import androidx.navigation.navArgument
 import java.io.InputStream
 import org.json.JSONArray
 import pl.prawko.app.data.media.MediaFolderImport
+import pl.prawko.app.data.media.MediaDownloader
 import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
@@ -54,6 +55,7 @@ import pl.prawko.app.ui.progress.ExamResultScreen
 import pl.prawko.app.ui.progress.ProgressScreen
 import pl.prawko.app.ui.settings.MediaPackScreen
 import pl.prawko.app.ui.settings.MediaFolderScreen
+import pl.prawko.app.ui.settings.MediaDownloadScreen
 import pl.prawko.app.ui.settings.SettingsScreen
 
 internal class PrawkoFeatures(
@@ -65,6 +67,7 @@ internal class PrawkoFeatures(
     val installMediaPack: suspend (String, InputStream, String) -> Int,
     val catalogPreviewSettings: (@Composable () -> Unit)? = null,
     val mediaFolderImport: MediaFolderImport? = null,
+    val mediaDownloader: MediaDownloader? = null,
 )
 
 private const val ReviewRoute = "study/review/{version}?ids={ids}"
@@ -72,6 +75,7 @@ private const val ResultRoute = "result/{attemptId}"
 private const val HistoryRoute = "history"
 private const val MediaPacksRoute = "media-packs"
 private const val MediaFolderRoute = "media-packs/folder"
+private const val MediaDownloadRoute = "media-packs/download"
 
 private enum class StudyMode(val route: String) {
     STUDY("study"),
@@ -262,6 +266,8 @@ internal fun PrawkoApp(
                         installMediaPack = features.installMediaPack,
                         onBack = { navController.popBackStack() },
                         onBulkImport = features.mediaFolderImport?.let { { navController.navigate(MediaFolderRoute) } },
+                        onDownload = features.mediaDownloader?.takeIf { it.version == state.datasetVersion }
+                            ?.let { { navController.navigate(MediaDownloadRoute) } },
                     )
                 }
                 features.mediaFolderImport?.let { importer ->
@@ -271,6 +277,15 @@ internal fun PrawkoApp(
                             MediaPackScreen(null, features.installMediaPack, { navController.popBackStack() })
                         } else {
                             MediaFolderScreen(version, importer) { navController.popBackStack() }
+                        }
+                    }
+                }
+                features.mediaDownloader?.let { downloader ->
+                    composable(MediaDownloadRoute) {
+                        if (state.datasetVersion == downloader.version) {
+                            MediaDownloadScreen(downloader) { navController.popBackStack() }
+                        } else {
+                            MediaPackScreen(state.datasetVersion, features.installMediaPack, { navController.popBackStack() })
                         }
                     }
                 }

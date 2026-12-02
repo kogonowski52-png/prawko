@@ -12,7 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 internal const val MEDIA_CHECKSUM_FILE = "SHA256SUMS"
-private const val MAX_CHECKSUM_BYTES = 64 * 1024
+internal const val MAX_CHECKSUM_BYTES = 64 * 1024
 private const val MAX_PACKS_PER_FOLDER = 128
 private val ChecksumLine = Regex("([0-9a-fA-F]{64})[ \t]+([^ \t]+)")
 
@@ -21,7 +21,7 @@ internal data class MediaPackChecksum(val name: String, val packId: String, val 
 /** UTF-8, optional BOM, and one digest and a bare versioned ZIP name per nonblank line. */
 internal fun parseMediaChecksums(input: InputStream, datasetVersion: String): List<MediaPackChecksum> {
     require(MediaVersionPattern.matches(datasetVersion)) { "Nieprawidłowa wersja aktywnego katalogu." }
-    val packName = Regex("${Regex.escape(datasetVersion)}-(pack-(?!000)[0-9]{3})\\.zip")
+    val packName = mediaPackNamePattern(datasetVersion)
     val names = mutableSetOf<String>()
     val digests = mutableSetOf<String>()
     val entries = mutableListOf<MediaPackChecksum>()
@@ -48,6 +48,8 @@ internal fun parseMediaChecksums(input: InputStream, datasetVersion: String): Li
     require(entries.isNotEmpty()) { "Plik SHA256SUMS nie zawiera paczek." }
     return entries.sortedBy(MediaPackChecksum::packId)
 }
+
+internal fun mediaPackNamePattern(datasetVersion: String) = Regex("${Regex.escape(datasetVersion)}-(pack-(?!000)[0-9]{3})\\.zip")
 
 internal data class MediaFolderDocument(val name: String, val sizeBytes: Long?, val open: () -> InputStream) {
     val estimatedBytes: Long
@@ -170,8 +172,10 @@ internal fun mediaImportMessage(error: Exception): String = when (error) {
     else -> "Nie udało się zweryfikować struktury paczki."
 }
 
-private class ChecksumInput(input: InputStream) : FilterInputStream(input) {
+internal class ChecksumInput(input: InputStream) : FilterInputStream(input) {
     private var bytesRead = 0
+
+    override fun available(): Int = minOf(super.available(), MAX_CHECKSUM_BYTES - bytesRead)
 
     override fun read(): Int = super.read().also { if (it >= 0) count(1) }
 

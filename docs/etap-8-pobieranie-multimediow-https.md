@@ -51,3 +51,27 @@ Użytkownik uruchamia Katalog TEST na Samsungu, importuje lokalny katalog `quest
 ## Weryfikacja hostingu
 
 Zewnętrzna weryfikacja przez część narzędzi/agenta może być niemożliwa (DNS). **Dane z testu użytkownika w PowerShell są wiarygodnym potwierdzeniem 60/60 HEAD**, nie wyciągaj z tego wniosku, że wszystkie ZIP mają poprawne hashe. Aplikacja musi je w pełni sprawdzać.
+
+## Instalacja na Samsungu
+
+1. Pobierz `prawko-katalog-test-apk` z udanego uruchomienia na `main`. Rozpakuj archiwum i zainstaluj `app-debug.apk`. [Android Katalog TEST APK](https://github.com/kogonowski52-png/prawko/actions/workflows/android-catalog-test.yml)
+2. W aplikacji wejdź w **Ustawienia → Wczytaj lokalny katalog (JSON)** i wybierz `questions.json` z folderu Windows `review-2026-07-B-media-ready-v2`. Sprawdź **DEMO-2026-07-B-MEDIA-2** i **2128 pytań**. Jeśli taki katalog jest już aktywny, przejdź dalej.
+3. Otwórz **Ustawienia → Paczki multimediów → Pobierz multimedia**. Jeżeli APK poprosi o spis, skopiuj z Windowsa na telefon oryginalny `SHA256SUMS` z `packs-2026-07-B-media-ready-v2`. Wskaż go przyciskiem **Wybierz oryginalny SHA256SUMS**. To jednorazowy wybór pliku o wielkości około 6 KiB. Aplikacja zapamięta jego SHA-256 i porówna z nim spis pobrany z serwera.
+4. Połącz się z Wi-Fi. Ekran sprawdzi spis, rozmiary ZIP-ów i stan zapisanych już paczek. Po sprawdzeniu miejsca wybierz **Pobierz paczki** lub **Wznów pobieranie**. Aplikacja zacznie przesyłać ZIP-y po naciśnięciu przycisku. Opcja **Tylko Wi-Fi** jest domyślnie włączona.
+5. Zostaw ekran instalacji otwarty. **Pauza**, wyjście z ekranu, blokada telefonu lub utrata wybranej sieci wstrzymują działanie. Po powrocie wybierz **Wznów pobieranie**. Przerwana paczka zostanie pobrana od początku, a ukończone paczki z poprawnymi sumami zostaną pominięte. Po naprawieniu błędu wybierz **Ponów pobieranie** lub **Ponów sprawdzanie**.
+6. Oczekiwany wynik dla kompletnego zestawu to **60/60 paczek** i **3003 pliki offline**. Włącz tryb samolotowy i sprawdź pytania ze zdjęciem oraz filmem w nauce. Egzamin nadal sprawdza dostępność wymaganych mediów dla każdego pytania.
+
+Przy pustym magazynie warto mieć około **7,7 GiB** wolnego miejsca. Ekran wylicza szacunek na podstawie długości ZIP-ów z serwera, uwzględnia jedną kopię roboczą i 256 MiB zapasu. Gdy miejsca wystarczy tylko na część zestawu, aplikacja zapisze ukończone paczki i sprawdzi przestrzeń przed kolejną. ZIP roboczy jest sprzątany także po ponownym uruchomieniu. Rozpakowane pliki zostają w `noBackupFilesDir/catalog-media`.
+
+Aktualizacja z tym samym podpisem APK zachowuje lokalny katalog, wyniki, postępy i multimedia. Jeżeli Android zgłosi różnicę w podpisach, odinstalowanie poprzedniego APK usunie te dane.
+
+## SHA-256 w APK
+
+Właściciel katalogu może wyliczyć SHA-256 lokalnego oryginału w Windows PowerShell.
+
+```powershell
+$spis = 'C:\Prawko\prawko\local-data\packs-2026-07-B-media-ready-v2\SHA256SUMS'
+(Get-FileHash -Algorithm SHA256 -LiteralPath $spis).Hash
+```
+
+Ustaw wynik jako zmienną repozytorium `PRAWKO_MEDIA_INDEX_SHA256` w **Settings → Secrets and variables → Actions → Variables**, a następnie uruchom **Android Katalog TEST APK**. W lokalnym Gradle przekaż tę wartość przez `-PprawkoMediaIndexSha256=<64 znaki SHA-256>`. APK z zapisaną sumą weryfikuje spis automatycznie. APK z pustą zmienną umożliwia wskazanie lokalnego oryginału w aplikacji.

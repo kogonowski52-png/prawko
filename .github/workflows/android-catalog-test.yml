@@ -43,6 +43,8 @@ jobs:
         run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Assemble catalog preview APK
+        env:
+          PRAWKO_MEDIA_INDEX_SHA256: ${{ vars.PRAWKO_MEDIA_INDEX_SHA256 }}
         run: bash ./gradlew --no-daemon :app:assembleDebug -PprawkoLocalPreview=true
 
       - name: Check that the APK contains no catalog assets

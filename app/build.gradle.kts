@@ -11,6 +11,12 @@ plugins {
 val demoMode = providers.gradleProperty("prawkoDemo").map(String::toBooleanStrict).getOrElse(false)
 val previewMode = providers.gradleProperty("prawkoLocalPreview").map(String::toBooleanStrict).getOrElse(false)
 val catalogPath = providers.gradleProperty("prawkoCatalogDir").orNull
+val mediaIndexSha = providers.gradleProperty("prawkoMediaIndexSha256")
+    .orElse(providers.environmentVariable("PRAWKO_MEDIA_INDEX_SHA256"))
+    .getOrElse("").trim().lowercase()
+require(!previewMode || mediaIndexSha.isEmpty() || Regex("[a-f0-9]{64}").matches(mediaIndexSha)) {
+    "prawkoMediaIndexSha256 must be the 64 hex digits of the original SHA256SUMS file"
+}
 require(!demoMode || !previewMode) { "Use either prawkoDemo or prawkoLocalPreview" }
 require(catalogPath == null || (!demoMode && !previewMode)) {
     "Bundled catalogs cannot be combined with prawkoDemo or prawkoLocalPreview"
@@ -44,6 +50,7 @@ android {
                 applicationIdSuffix = ".preview"
                 versionNameSuffix = "-Katalog-TEST"
                 resValue("string", "app_name", "Prawko Katalog TEST")
+                buildConfigField("String", "PRAWKO_MEDIA_INDEX_SHA256", "\"$mediaIndexSha\"")
             }
         }
     }
@@ -51,6 +58,7 @@ android {
     sourceSets {
         named("debug") {
             java.srcDir(if (previewMode) "src/catalogPreview/java" else "src/noCatalogPreview/java")
+            if (previewMode) manifest.srcFile("src/catalogPreview/AndroidManifest.xml")
         }
         named("release") { java.srcDir("src/noCatalogPreview/java") }
         if (previewMode) {

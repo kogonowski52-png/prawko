@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
                     },
                     catalogPreviewSettings = container.catalogPreview?.settings,
                     mediaFolderImport = if (container.catalogPreview != null) container.mediaFolderImport else null,
+                    mediaDownloader = container.mediaDownloader,
                 )
             }
             val state by viewModel.uiState.collectAsStateWithLifecycle()

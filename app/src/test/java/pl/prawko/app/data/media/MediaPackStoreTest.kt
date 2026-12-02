@@ -145,7 +145,7 @@ internal fun demoFolder(
 })
 
 internal fun demoStore(root: File, available: () -> Long = { 8 * MEDIA_DISK_RESERVE_BYTES }): MediaPackStore =
-    MediaPackStore(root, { Gson().fromJson(it, MediaPackManifest::class.java) }, available)
+    MediaPackStore(root, { Gson().fromJson(it, MediaPackManifest::class.java) }, availableSpace = available)
 
 private fun digestOf(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
