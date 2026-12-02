@@ -1,4 +1,4 @@
-# Prawko — Testy na Prawo Jazdy 2027
+# Zdajko: Testy na Prawo Jazdy
 
 Niezależna polskojęzyczna aplikacja na Androida do nauki teorii i rozwiązywania egzaminów próbnych na prawo jazdy.
 
@@ -14,6 +14,8 @@ Niezależna polskojęzyczna aplikacja na Androida do nauki teorii i rozwiązywan
 - Planowana monetyzacja: Google AdMob i jednorazowy zakup Premium przez Google Play Billing.
 
 ## Jakość i publikacja
+
+Wersja sklepowa **Zdajko** używa pakietu `pl.prawko.app`. Pierwszy podpisany AAB do testów zamkniętych powstaje w osobnym workflow z prywatnie dostarczonym katalogiem. [Przygotowanie katalogu, podpisywanie i przesłanie do Play Console](docs/etap-10-aab-google-play-closed-testing.md)
 
 - Nie wstawiamy fikcyjnych pytań jako oficjalnych.
 - Źródło pytań, aktualność i prawa do korzystania z mediów wymagają weryfikacji przed publikacją.

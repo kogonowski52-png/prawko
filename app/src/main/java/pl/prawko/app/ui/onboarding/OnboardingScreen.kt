@@ -31,9 +31,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import pl.prawko.app.R
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoMark
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
@@ -58,7 +60,7 @@ fun OnboardingScreen(onComplete: () -> Unit, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PrawkoMark(Modifier.size(40.dp))
-                    Text("Prawko", style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.brand_name), style = MaterialTheme.typography.headlineSmall)
                 }
 
                 RouteIllustration()

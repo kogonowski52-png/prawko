@@ -1,3 +1,4 @@
+import java.net.URI
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -11,6 +12,12 @@ plugins {
 val demoMode = providers.gradleProperty("prawkoDemo").map(String::toBooleanStrict).getOrElse(false)
 val stablePreview = providers.gradleProperty("prawkoStablePreview").map(String::toBooleanStrict).getOrElse(false)
 val previewMode = stablePreview || providers.gradleProperty("prawkoLocalPreview").map(String::toBooleanStrict).getOrElse(false)
+val playRelease = providers.gradleProperty("prawkoPlay").map(String::toBooleanStrict).getOrElse(false)
+val playVersionCode = providers.gradleProperty("prawkoPlayVersionCode").orElse("0").map(String::toInt)
+val playVersionName = providers.gradleProperty("prawkoPlayVersionName").getOrElse("1.0.0")
+val playCatalogSha = providers.gradleProperty("prawkoPlayCatalogSha256").getOrElse("").trim().lowercase()
+val privacyUrl = providers.gradleProperty("prawkoPlayPrivacyUrl").getOrElse("").trim()
+val rightsConfirmed = providers.gradleProperty("prawkoPlayRightsConfirmed").getOrElse("false")
 val stableVersionCode = providers.gradleProperty("prawkoPreviewVersionCode").map(String::toInt)
     .map { code -> code.also { require(it in 1..2_100_000_000) { "Invalid prawkoPreviewVersionCode" } } }
     .orElse(1)
@@ -22,9 +29,22 @@ require(!previewMode || mediaIndexSha.isEmpty() || Regex("[a-f0-9]{64}").matches
     "prawkoMediaIndexSha256 must be the 64 hex digits of the original SHA256SUMS file"
 }
 require(!demoMode || !previewMode) { "Use either prawkoDemo or prawkoLocalPreview" }
+require(!playRelease || (!demoMode && !previewMode)) { "Play cannot be built with DEMO or Katalog TEST." }
 require(catalogPath == null || (!demoMode && !previewMode)) {
     "Bundled catalogs cannot be combined with prawkoDemo or prawkoLocalPreview"
 }
+if (playRelease) {
+    require(Regex("[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}").matches(playVersionName)) { "Use a version name such as 1.0.0." }
+    require(playCatalogSha.isEmpty() || Regex("[a-f0-9]{64}").matches(playCatalogSha)) { "Invalid Play catalog SHA-256." }
+    if (privacyUrl.isNotEmpty()) {
+        val uri = URI(privacyUrl)
+        require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.fragment == null && uri.query == null) {
+            "Set a public HTTPS privacy policy URL without credentials or URL parameters."
+        }
+    }
+}
+
+fun buildConfigString(text: String): String = "\"${text.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
     namespace = "pl.prawko.app"
@@ -38,6 +58,8 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "PRAWKO_DEMO", "false")
+        buildConfigField("String", "PLAY_CATALOG_SHA256", "\"\"")
+        buildConfigField("String", "PLAY_PRIVACY_URL", "\"\"")
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
@@ -58,14 +80,30 @@ android {
                 if (stablePreview) signingConfig = null
             }
         }
+        release {
+            if (playRelease) {
+                manifestPlaceholders["appLabel"] = "Zdajko"
+                buildConfigField("String", "PRAWKO_MEDIA_INDEX_SHA256", buildConfigString(mediaIndexSha))
+                buildConfigField("String", "PLAY_CATALOG_SHA256", buildConfigString(playCatalogSha))
+                buildConfigField("String", "PLAY_PRIVACY_URL", buildConfigString(privacyUrl))
+            }
+        }
     }
 
     sourceSets {
         named("debug") {
             java.srcDir(if (previewMode) "src/catalogPreview/java" else "src/noCatalogPreview/java")
-            if (previewMode) manifest.srcFile("src/catalogPreview/AndroidManifest.xml")
+            java.srcDir(if (previewMode) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
+            if (previewMode) manifest.srcFile("src/mediaNetwork/AndroidManifest.xml")
         }
-        named("release") { java.srcDir("src/noCatalogPreview/java") }
+        named("release") {
+            java.srcDir("src/noCatalogPreview/java")
+            java.srcDir(if (playRelease) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
+            if (playRelease) {
+                manifest.srcFile("src/mediaNetwork/AndroidManifest.xml")
+                res.srcDir("src/play/res")
+            }
+        }
         if (previewMode) {
             named("androidTest") { java.srcDir("src/catalogPreviewAndroidTest/java") }
         }
@@ -79,6 +117,18 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+if (playRelease) {
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+        variant.enable = false
+    }
+    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(playVersionCode)
+            output.versionName.set(playVersionName)
+        }
     }
 }
 
@@ -130,25 +180,42 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-catalogPath?.let { path ->
-    val catalogDir = rootProject.file(path)
-    require(catalogDir.resolve("questions.json").isFile) {
-        "prawkoCatalogDir must point to an importer output directory containing questions.json"
-    }
+if (catalogPath != null || playRelease) {
+    val catalogFile = catalogPath?.let { rootProject.file(it).resolve("questions.json") }
+    if (!playRelease) require(catalogFile?.isFile == true) { "prawkoCatalogDir must contain questions.json." }
 
-    val catalogAssets = layout.buildDirectory.dir("generated/catalog-assets")
+    val catalogAssets = layout.buildDirectory.dir("generated/${if (playRelease) "play-catalog" else "catalog"}-assets")
     val stageCatalogAssets by tasks.registering(Sync::class) {
         into(catalogAssets)
-        from(catalogDir) {
-            include("questions.json")
-            into("catalog")
-        }
+        if (catalogFile != null) from(catalogFile) { into("catalog") }
         includeEmptyDirs = false
     }
-    android.sourceSets.named("main") {
-        assets.srcDir(catalogAssets)
-    }
-    tasks.named("preBuild") {
-        dependsOn(stageCatalogAssets)
+
+    if (playRelease) {
+        val verifyPlayCatalog by tasks.registering(Exec::class) {
+            val validator = rootProject.file("tools/prepare_play_catalog.py")
+            val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
+            commandLine(python + listOf(validator.absolutePath, "validate", catalogFile?.absolutePath.orEmpty(), "--sha256", playCatalogSha))
+            doFirst {
+                require(rightsConfirmed == "true") { "Confirm distribution rights for the questions and hosted media before building a Play release." }
+                require(catalogFile?.isFile == true) { "Provide the authorised questions.json via -PprawkoCatalogDir." }
+                require(Regex("[a-f0-9]{64}").matches(playCatalogSha)) { "Set -PprawkoPlayCatalogSha256 to the approved catalog digest." }
+                require(Regex("[a-f0-9]{64}").matches(mediaIndexSha)) { "Set PRAWKO_MEDIA_INDEX_SHA256 to the approved original SHA256SUMS digest." }
+                require(privacyUrl.isNotEmpty()) { "Set -PprawkoPlayPrivacyUrl to the public privacy policy." }
+                require(playVersionCode.get() in 1..2_100_000_000) { "Set -PprawkoPlayVersionCode to a new Play version code." }
+            }
+        }
+        // A missing catalog is a hard failure of packaging, even when no files are staged.
+        tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
+            dependsOn(verifyPlayCatalog, stageCatalogAssets)
+        }
+        stageCatalogAssets.configure { dependsOn(verifyPlayCatalog) }
+        android.sourceSets.named("release") { assets.srcDir(catalogAssets) }
+        tasks.withType<Test>().configureEach {
+            if (catalogFile != null) systemProperty("prawko.play.catalog", catalogFile.absolutePath)
+        }
+    } else {
+        android.sourceSets.named("main") { assets.srcDir(catalogAssets) }
+        tasks.named("preBuild") { dependsOn(stageCatalogAssets) }
     }
 }

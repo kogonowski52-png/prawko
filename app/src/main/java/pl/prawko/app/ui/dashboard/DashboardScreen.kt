@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,11 +30,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import pl.prawko.app.R
 import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoMark
@@ -50,10 +54,11 @@ fun DashboardScreen(
     onProgress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val wide = maxWidth >= 640.dp && LocalDensity.current.fontScale <= 1.3f
         Column(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = if (wide) 960.dp else 640.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp),
@@ -75,25 +80,29 @@ fun DashboardScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(20.dp))
-            ExamCard(availability = availability, onClick = onExam)
-            Spacer(Modifier.height(24.dp))
-            PrawkoSectionLabel("Nauka i postęp")
-            Spacer(Modifier.height(10.dp))
-            OutlinedCard(onClick = onStudy, modifier = Modifier.fillMaxWidth()) {
-                DashboardRow(
-                    icon = PrawkoSymbol.BOOK,
-                    title = "Nauka pytań",
-                    description = "Wybierz rodzaj pytań i wracaj do błędów.",
-                )
+            if (wide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    ExamCard(availability, onExam, Modifier.weight(1f))
+                    StudyLinks(onStudy, onProgress, Modifier.weight(1f))
+                }
+            } else {
+                ExamCard(availability, onExam)
+                Spacer(Modifier.height(24.dp))
+                StudyLinks(onStudy, onProgress)
             }
-            Spacer(Modifier.height(10.dp))
-            OutlinedCard(onClick = onProgress, modifier = Modifier.fillMaxWidth()) {
-                DashboardRow(
-                    icon = PrawkoSymbol.PROGRESS,
-                    title = "Twój postęp",
-                    description = "Statystyki odpowiedzi i historia egzaminów.",
-                )
-            }
+        }
+    }
+}
+
+@Composable
+private fun StudyLinks(onStudy: () -> Unit, onProgress: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PrawkoSectionLabel("Nauka i postęp")
+        OutlinedCard(onClick = onStudy, modifier = Modifier.fillMaxWidth()) {
+            DashboardRow(PrawkoSymbol.BOOK, "Nauka pytań", "Wybierz rodzaj pytań i wracaj do błędów.")
+        }
+        OutlinedCard(onClick = onProgress, modifier = Modifier.fillMaxWidth()) {
+            DashboardRow(PrawkoSymbol.PROGRESS, "Twój postęp", "Statystyki odpowiedzi i historia egzaminów.")
         }
     }
 }
@@ -109,7 +118,7 @@ private fun DashboardHeader() {
             PrawkoMark(modifier = Modifier.size(40.dp))
             Spacer(Modifier.width(9.dp))
             Text(
-                text = "Prawko",
+                text = stringResource(R.string.brand_name),
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
@@ -131,9 +140,9 @@ private fun DashboardHeader() {
 }
 
 @Composable
-private fun ExamCard(availability: QuestionAvailability, onClick: () -> Unit) {
+private fun ExamCard(availability: QuestionAvailability, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         color = PrawkoPalette.Hero,
         contentColor = Color.White,

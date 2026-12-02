@@ -46,7 +46,7 @@ import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
 
 @Composable
-internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit) {
+internal fun MediaDownloadScreen(downloader: MediaDownloader, showTestSetup: Boolean = false, onBack: () -> Unit) {
     val factory = remember(downloader) { viewModelFactory { initializer { MediaDownloadViewModel(downloader) } } }
     val model: MediaDownloadViewModel = viewModel(key = "media-download-${downloader.version}", factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
@@ -94,7 +94,7 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
             if (state.error != null || state.paused) {
                 item {
                     Text(
-                        state.error?.downloadMessage() ?: "Pobieranie wstrzymane. Ukończone paczki są zapisane.",
+                        state.error?.downloadMessage(showTestSetup) ?: "Pobieranie wstrzymane. Ukończone paczki są zapisane.",
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
@@ -130,7 +130,10 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else if (!state.busy) Text("Pobieranie wymaga jednorazowej konfiguracji tej wersji testowej.")
+                        } else if (!state.busy) {
+                            Text(if (showTestSetup) "Pobieranie wymaga jednorazowej konfiguracji tej wersji testowej."
+                            else "Pobieranie jest teraz niedostępne.")
+                        }
                     }
                 }
             }
@@ -181,8 +184,9 @@ private fun DownloadProgress(plan: MediaDownloadPlan, active: MediaPackDownloadP
     }
 }
 
-private fun String.downloadMessage(): String = when {
-    contains("SHA256SUMS") -> "Nie udało się zweryfikować listy materiałów. Sprawdź konfigurację pobierania w wersji testowej."
+private fun String.downloadMessage(showTestSetup: Boolean): String = when {
+    contains("SHA256SUMS") -> "Nie udało się zweryfikować listy materiałów. " +
+        if (showTestSetup) "Sprawdź konfigurację pobierania w narzędziach testowych." else "Spróbuj ponownie później."
     contains("SHA-256") -> "Pobrany plik jest uszkodzony. Ponów pobieranie."
     else -> substringAfter(" · ").replace("ZIP-a", "pliku").replace("ZIP", "plik")
 }

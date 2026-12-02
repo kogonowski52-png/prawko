@@ -1,0 +1,99 @@
+name: Zdajko Google Play Closed Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      rights_confirmed:
+        description: I have confirmed the rights to distribute the questions and hosted media
+        type: boolean
+        default: false
+      version_name:
+        description: Version displayed in Google Play
+        type: string
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zdajko-play-closed-testing
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRAWKO_PLAY_RIGHTS_CONFIRMED: ${{ inputs.rights_confirmed }}
+      PRAWKO_PLAY_CATALOG_SHA256: ${{ vars.PRAWKO_PLAY_CATALOG_SHA256 }}
+      PRAWKO_MEDIA_INDEX_SHA256: ${{ vars.PRAWKO_MEDIA_INDEX_SHA256 }}
+      PRAWKO_PLAY_PRIVACY_URL: ${{ vars.PRAWKO_PLAY_PRIVACY_URL }}
+      PRAWKO_PLAY_UPLOAD_CERT_SHA256: ${{ vars.PRAWKO_PLAY_UPLOAD_CERT_SHA256 }}
+      ZDAJKO_VERSION_NAME: ${{ inputs.version_name }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Verify release configuration and fetch the approved catalog
+        env:
+          PRAWKO_PLAY_CATALOG_URL: ${{ secrets.PRAWKO_PLAY_CATALOG_URL }}
+          PRAWKO_PLAY_SIGNING_CONFIGURED: ${{ secrets.PRAWKO_PLAY_UPLOAD_SIGNING != '' }}
+        run: python3 tools/verify_play_release.py prepare --directory "$RUNNER_TEMP/zdajko-catalog"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android SDK Platform 36
+        run: sdkmanager --install "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Test, lint and build Zdajko
+        run: |
+          version_code=$((10000 + GITHUB_RUN_NUMBER))
+          echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          bash ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:bundleRelease \
+            -PprawkoPlay=true -PprawkoPlayRightsConfirmed="$PRAWKO_PLAY_RIGHTS_CONFIRMED" \
+            -PprawkoCatalogDir="$RUNNER_TEMP/zdajko-catalog" -PprawkoPlayCatalogSha256="${PRAWKO_PLAY_CATALOG_SHA256,,}" \
+            -PprawkoPlayPrivacyUrl="$PRAWKO_PLAY_PRIVACY_URL" \
+            -PprawkoPlayVersionCode="$version_code" -PprawkoPlayVersionName="$ZDAJKO_VERSION_NAME"
+
+      - name: Check Android App Bundle
+        run: |
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 120 \
+            'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' --output "$bundletool"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bundletool" | sha256sum --check
+          python3 tools/verify_play_release.py verify app/build/outputs/bundle/release/app-release.aab \
+            --bundletool "$bundletool" --catalog-sha256 "$PRAWKO_PLAY_CATALOG_SHA256" \
+            --version-code "$ZDAJKO_VERSION_CODE" --version-name "$ZDAJKO_VERSION_NAME"
+
+      - name: Sign with the Google Play upload key
+        env:
+          PRAWKO_PLAY_UPLOAD_SIGNING: ${{ secrets.PRAWKO_PLAY_UPLOAD_SIGNING }}
+        run: |
+          output="$RUNNER_TEMP/zdajko-play-output"
+          mkdir -p "$output"
+          python3 tools/sign_play_bundle.py sign app/build/outputs/bundle/release/app-release.aab \
+            --output "$output/zdajko-google-play-closed-test.aab" \
+            --certificate-sha256 "$PRAWKO_PLAY_UPLOAD_CERT_SHA256" --from-environment
+          cd "$output"
+          sha256sum zdajko-google-play-closed-test.aab > zdajko-google-play-closed-test.aab.sha256
+
+      - name: Upload signed AAB and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: prawko-play-closed-test-aab
+          path: |
+            ${{ runner.temp }}/zdajko-play-output/zdajko-google-play-closed-test.aab
+            ${{ runner.temp }}/zdajko-play-output/zdajko-google-play-closed-test.aab.sha256
+          if-no-files-found: error
+          retention-days: 7

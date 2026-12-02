@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import pl.prawko.app.BuildConfig
 import pl.prawko.app.data.importing.installBundledCatalog
 import pl.prawko.app.data.local.MIGRATION_1_2
 import pl.prawko.app.data.local.MIGRATION_2_3
@@ -32,7 +33,9 @@ class AppContainer(context: Context) {
             .build()
     }
     private val catalogInitialization by lazy {
-        applicationScope.async { installBundledCatalog(appContext.assets, database) }
+        applicationScope.async {
+            installBundledCatalog(appContext.assets, database, BuildConfig.PLAY_CATALOG_SHA256.ifEmpty { null })
+        }
     }
     internal val catalogPreview: CatalogPreview? by lazy { createCatalogPreview(appContext) { database } }
 

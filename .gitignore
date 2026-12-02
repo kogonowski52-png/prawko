@@ -10,6 +10,7 @@ questions.json
 .gradle/
 .kotlin/
 **/build/
+*.aab
 local.properties
 .idea/
 *.iml
@@ -21,6 +22,7 @@ captures/
 *.keystore
 *.p12
 catalog-test-signing.json
+play-upload-signing.json
 .env
 .env.*
 

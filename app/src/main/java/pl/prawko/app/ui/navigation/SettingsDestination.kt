@@ -1,8 +1,11 @@
 package pl.prawko.app.ui.navigation
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -21,9 +24,12 @@ internal fun SettingsDestination(
     version: String?,
     features: PrawkoFeatures,
     appVersion: String,
+    privacyUrl: String?,
     onDownload: () -> Unit,
     onTestTools: (() -> Unit)?,
 ) {
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val overview by produceState<CatalogSettingsOverview?>(null, version, features) {
         value = null
         value = if (version == null) {
@@ -46,6 +52,15 @@ internal fun SettingsDestination(
         offlineMedia = overview?.offline ?: OfflineSettingsSummary("Sprawdzam dostępność zdjęć i filmów…"),
         onDownload = onDownload,
         onTestTools = onTestTools,
+        onPrivacyPolicy = privacyUrl?.let { url ->
+            {
+                try {
+                    uriHandler.openUri(url)
+                } catch (_: IllegalArgumentException) {
+                    Toast.makeText(context, "Nie udało się otworzyć polityki prywatności.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
     )
 }
 
@@ -55,7 +70,10 @@ private suspend fun PrawkoFeatures.settingsOverview(version: String): CatalogSet
         val status = mediaDownloader.offlineStatus()
         when {
             status.total > 0 && status.installed == status.total -> OfflineSettingsSummary()
-            !status.canDownload -> OfflineSettingsSummary("Pobieranie wymaga jednorazowej konfiguracji wersji testowej.")
+            !status.canDownload -> OfflineSettingsSummary(
+                if (catalogPreviewSettings != null) "Pobieranie wymaga jednorazowej konfiguracji wersji testowej."
+                else "Pobieranie jest teraz niedostępne.",
+            )
             status.installed > 0 -> OfflineSettingsSummary("Zapisano ${status.installed} z ${status.total} paczek", "Dokończ pobieranie")
             else -> OfflineSettingsSummary("Zapisz zdjęcia i filmy do nauki bez internetu.", "Pobierz multimedia")
         }

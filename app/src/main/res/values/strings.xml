@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Prawko</string>
+    <string name="brand_name">Prawko</string>
+    <string name="about_name">Prawko 2027</string>
 </resources>

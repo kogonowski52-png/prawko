@@ -12,14 +12,15 @@ import pl.prawko.app.data.local.installCatalog
 internal const val CatalogAssetPath = "catalog/questions.json"
 private const val CatalogLogTag = "PrawkoCatalog"
 
-internal suspend fun installBundledCatalog(assets: AssetManager, database: PrawkoDatabase) {
+internal suspend fun installBundledCatalog(assets: AssetManager, database: PrawkoDatabase, playCatalogSha: String? = null) {
     try {
         val input = try {
             assets.open(CatalogAssetPath, AssetManager.ACCESS_STREAMING)
         } catch (_: FileNotFoundException) {
             return
         }
-        val (bundle, payloadSha256) = parseCatalog(input)
+        val parsed = if (playCatalogSha == null) parseCatalog(input) else readPlayCatalog(input, playCatalogSha)
+        val (bundle, payloadSha256) = parsed
         if (database.installCatalog(bundle, payloadSha256)) {
             Log.i(
                 CatalogLogTag,

@@ -14,6 +14,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val HostedMediaVersion = "DEMO-2026-07-B-MEDIA-2"
+internal const val HostedMediaPackCount = 60
+
 internal class MediaDownloadException(message: String, val fileUnavailable: Boolean = false) : IOException(message)
 
 internal class MediaHttpsTransport(

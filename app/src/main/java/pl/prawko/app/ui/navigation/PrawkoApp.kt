@@ -7,13 +7,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -24,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -107,6 +113,11 @@ internal fun PrawkoApp(
     val currentEntry by navController.currentBackStackEntryAsState()
     val tab = AppTab.entries.firstOrNull { it.route == currentEntry?.destination?.route }
     val preferences = state.preferences
+    val density = LocalDensity.current
+    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val railTab = tab?.takeIf {
+        windowWidth >= 840.dp && density.fontScale <= 1.3f && preferences?.onboardingCompleted == true
+    }
 
     LaunchedEffect(state.preferenceWriteFailed) {
         if (state.preferenceWriteFailed) {
@@ -124,15 +135,19 @@ internal fun PrawkoApp(
             if (features.isDemo) CatalogModeBanner("DEMO · Dane syntetyczne")
         },
         bottomBar = {
-            if (preferences?.onboardingCompleted == true && tab != null) {
+            if (railTab == null && preferences?.onboardingCompleted == true && tab != null) {
                 AppNavigationBar(tab, navController::selectTab)
             }
         },
     ) { padding ->
+        if (railTab != null) {
+            AppNavigationRail(railTab, navController::selectTab, Modifier.fillMaxHeight().padding(padding))
+        }
         val content = Modifier
             .fillMaxSize()
             .padding(padding)
             .consumeWindowInsets(padding)
+            .padding(start = if (railTab != null) 80.dp else 0.dp)
 
         when {
             preferences == null -> Box(content, contentAlignment = Alignment.Center) {
@@ -174,6 +189,7 @@ internal fun PrawkoApp(
                         features = features,
                         appVersion = "${BuildConfig.VERSION_NAME.substringBefore('-')} (${BuildConfig.VERSION_CODE})" +
                             if (features.catalogPreviewSettings != null) " · TEST" else "",
+                        privacyUrl = BuildConfig.PLAY_PRIVACY_URL.ifEmpty { null },
                         onDownload = { navController.navigate(MediaDownloadRoute) },
                         onTestTools = features.catalogPreviewSettings?.let { { navController.navigate(TestToolsRoute) } },
                     )
@@ -298,13 +314,29 @@ internal fun PrawkoApp(
                 features.mediaDownloader?.let { downloader ->
                     composable(MediaDownloadRoute) {
                         if (state.datasetVersion == downloader.version) {
-                            MediaDownloadScreen(downloader) { navController.popBackStack() }
+                            MediaDownloadScreen(downloader, showTestSetup = features.catalogPreviewSettings != null) {
+                                navController.popBackStack()
+                            }
                         } else {
                             LaunchedEffect(Unit) { navController.popBackStack() }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AppNavigationRail(selectedTab: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier) {
+    NavigationRail(modifier.width(80.dp), windowInsets = WindowInsets(0, 0, 0, 0)) {
+        AppTab.entries.forEach { tab ->
+            NavigationRailItem(
+                selected = tab == selectedTab,
+                onClick = { onSelect(tab) },
+                icon = { PrawkoIcon(symbol = tab.icon) },
+                label = { Text(tab.label) },
+            )
         }
     }
 }
