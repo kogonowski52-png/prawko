@@ -7,8 +7,8 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.util.UUID
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -118,11 +118,17 @@ internal class ExamViewModel(
                 }
         }
         viewModelScope.launch {
+            var prefetched: Question? = null
             state.map { screen ->
                 val session = (screen as? ExamScreenState.Running)?.session ?: return@map null
+                if (session.waitingForMediaSinceMs != null) {
+                    // Prioritize the current question, or let its already running download finish.
+                    return@map prefetched?.takeIf { it.id == session.currentQuestion?.questionId }
+                }
                 session.questions.asSequence().drop(session.currentIndex + 1).firstOrNull { it.requiresMedia }
                     ?.let { catalogQuestions[it.questionId] }
             }.distinctUntilChanged().collectLatest { question ->
+                prefetched = question
                 val reference = question?.primaryMediaReference ?: return@collectLatest
                 try {
                     mediaRepository.prepareExamMedia(question.datasetVersion, reference)
@@ -186,8 +192,8 @@ internal class ExamViewModel(
         val active = examRepository.activeSession.first()
         if (active != null) {
             savedState[AttemptId] = active.id
-            catalogQuestions = questionRepository.observeQuestions(active.datasetVersion).first()
-                .associateBy(Question::id)
+            val questions = questionRepository.observeQuestions(active.datasetVersion).first()
+            catalogQuestions = withContext(preparationDispatcher) { questions.associateBy(Question::id) }
             val clock = timeSource.now()
             persist(active, ExamEngine.reconcile(active, clock), clock)
             return
@@ -209,15 +215,16 @@ internal class ExamViewModel(
             return
         }
         val questions = questionRepository.observeQuestions(version).first()
-        val candidates = withContext(preparationDispatcher) {
-            questions.filter { it.datasetVersion == version && category.name in it.categories }
+        catalogQuestions = withContext(preparationDispatcher) {
+            questions.asSequence().filter { it.datasetVersion == version && category.name in it.categories }
+                .associateBy(Question::id)
         }
+        val candidates = catalogQuestions.values.toList()
         if (candidates.isEmpty()) {
             mutableState.value = ExamScreenState.MissingCatalog
             return
         }
 
-        catalogQuestions = candidates.associateBy(Question::id)
         val playable = mediaRepository.availableQuestions(candidates, online = true)
         val plan = withContext(preparationDispatcher) {
             ExamEngine.draw(candidates, version, category, { it.id in playable })

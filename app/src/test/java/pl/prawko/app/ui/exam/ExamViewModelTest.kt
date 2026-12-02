@@ -31,6 +31,7 @@ import pl.prawko.app.domain.availableChoices
 import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamHistoryItem
+import pl.prawko.app.domain.exam.ExamPhase
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.domain.exam.ExamSession
@@ -110,6 +111,57 @@ class ExamViewModelTest {
             runCurrent()
             assertTrue(store.sessions.value.isEmpty())
             assertEquals(intro, model.state.value)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun usesOneAvailabilitySnapshotAndPrefetchesOnlyTheNextRequiredMaterial() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val reference = QuestionMediaReference(
+            QuestionMediaRole.QUESTION, "DEMO.mp4", "media/${"0".repeat(64)}.mp4", QuestionMediaType.VIDEO,
+        )
+        val questions = demoQuestions().map { it.copy(mediaReferences = listOf(reference)) }
+        var snapshots = 0
+        var prefetches = 0
+        val media = object : MediaRepository {
+            override suspend fun resolve(datasetVersion: String, reference: QuestionMediaReference): LocalMedia? =
+                error("Draw preparation must use the availability snapshot.")
+
+            override suspend fun availableQuestions(questions: List<Question>, online: Boolean): Set<String> {
+                assertTrue(online)
+                snapshots++
+                return questions.mapTo(hashSetOf(), Question::id)
+            }
+
+            override suspend fun prepareExamMedia(datasetVersion: String, reference: QuestionMediaReference): LocalMedia {
+                prefetches++
+                return LocalMedia(QuestionMediaType.VIDEO, "file:///demo.mp4")
+            }
+        }
+        val time = MutableClock()
+        val model = ExamViewModel(DemoCatalog(questions), SessionStore(), media, LicenseCategory.B, time, SavedStateHandle(), Dispatchers.Main)
+        try {
+            runCurrent()
+            assertEquals(1, snapshots)
+            assertTrue((model.state.value as ExamScreenState.Intro).shortages.isEmpty())
+            model.start()
+            runCurrent()
+            val waiting = model.state.value as ExamScreenState.Running
+            assertEquals(0, prefetches)
+            assertEquals(ExamPhase.WAITING_FOR_MEDIA, waiting.session.phase(waiting.clock))
+            time.elapsed += 30_000L
+            model.submit(waiting.question.id)
+            runCurrent()
+            assertEquals(0, (model.state.value as ExamScreenState.Running).session.currentIndex)
+            model.mediaReady(waiting.question.id)
+            runCurrent()
+            val ready = model.state.value as ExamScreenState.Running
+            assertEquals(ExamRules.BASIC_READING_TIME_MS, ready.session.phaseRemainingMs(ready.clock))
+            assertEquals(1, prefetches)
+            assertEquals(1, snapshots)
         } finally {
             model.viewModelScope.cancel()
             Dispatchers.resetMain()

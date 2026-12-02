@@ -171,11 +171,13 @@ internal fun ExamContent(
             title = { Text("Opuścić egzamin?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (running.session.mode == ExamMode.WORD) {
-                        "Po wyjściu czas będzie płynął dalej. Próbę możesz wznowić z ekranu egzaminu."
-                    } else {
-                        "Twoje odpowiedzi są zapisane. Próbę możesz wznowić z ekranu egzaminu."
-                    })
+                    Text(
+                        if (running.session.mode == ExamMode.WORD && running.session.waitingForMediaSinceMs == null) {
+                            "Czas rozpoczętego pytania płynie także po wyjściu. Próbę możesz wznowić z ekranu egzaminu."
+                        } else {
+                            "Twoje odpowiedzi są zapisane. Próbę możesz wznowić z ekranu egzaminu."
+                        },
+                    )
                     TextButton(
                         onClick = {
                             confirmLeave = false

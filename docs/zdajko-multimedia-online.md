@@ -8,6 +8,8 @@ Przy ponownym odtworzeniu aplikacja najpierw używa lokalnych plików. Podręczn
 
 Na Windows użyj Pythona 3.11 lub nowszego, aktualnego kodu Zdajko, zweryfikowanego produkcyjnego `questions.json` oraz istniejącego folderu zawierającego `SHA256SUMS` i 60 ZIP-ów. Zostaw ok. 8 GiB dodatkowego miejsca na komputerze i na hostingu. Operacja odczytuje paczki strumieniowo.
 
+Jeśli pracujesz bez Gita, pobierz aktualny kod jako ZIP i rozpakuj go. Zmień `Set-Location` na katalog rozpakowanego kodu, a w `$dane` pozostaw ścieżkę do katalogu z plikami. [Kod Zdajko w ZIP](https://github.com/kogonowski52-png/prawko/archive/refs/heads/main.zip)
+
 ```powershell
 Set-Location 'C:\Prawko\prawko'
 $dane = 'C:\Prawko\prawko\local-data'

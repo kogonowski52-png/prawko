@@ -34,7 +34,9 @@ import pl.prawko.app.domain.QuestionAnswers
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.StudyQuestionProgress
 import pl.prawko.app.domain.exam.ExamAnswer
+import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamCompletion
+import pl.prawko.app.domain.exam.ExamEngine
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamQuestion
 import pl.prawko.app.domain.exam.ExamSession
@@ -212,6 +214,9 @@ class RoomProgressRepositoryTest {
                     db.execSQL("INSERT INTO study_answers VALUES (1, 'DEMO-study', 'DEMO-from-v2', 'DEMO-existing', 'YES', 1, 150)")
                     db.execSQL("INSERT INTO exam_attempts VALUES ('DEMO-history', 'DEMO-from-v2', 'B', 'DEMO-boot', 0, 100000, 20000, NULL, 'COMPLETED', 120000, NULL, 'QUICK')")
                     db.execSQL("INSERT INTO exam_attempt_questions VALUES ('DEMO-history', 0, 'DEMO-existing', 'BASIC', 1, 'YES', 1, 'YES')")
+                    db.execSQL("INSERT INTO exam_attempts VALUES ('DEMO-active', 'DEMO-from-v2', 'B', 'DEMO-boot', 0, 100000, 0, 'NO', NULL, NULL, 1, 'WORD')")
+                    db.execSQL("INSERT INTO exam_attempt_questions VALUES ('DEMO-active', 0, 'DEMO-existing', 'BASIC', 1, 'YES', 0, NULL)")
+                    db.execSQL("INSERT INTO question_media VALUES ('DEMO-from-v2', 'DEMO-existing', 'QUESTION', 'DEMO.mp4', NULL, 'VIDEO')")
                 }
             }
             openDatabase(name).useDatabase { database ->
@@ -221,6 +226,11 @@ class RoomProgressRepositoryTest {
                 val saved = exams.observeResults().first().single().session
                 assertEquals(ExamMode.QUICK, saved.mode)
                 assertEquals(1, saved.score)
+                val oldActive = requireNotNull(exams.activeSession.first())
+                assertEquals(AnswerChoice.NO, oldActive.selection)
+                assertTrue(oldActive.questions.single().requiresMedia)
+                val clock = ExamClock(1, oldActive.bootId, oldActive.startedAtEpochMs + 1)
+                assertTrue(exams.save(oldActive, ExamEngine.interrupt(oldActive, ExamCompletion.ABANDONED, clock)))
                 val example = demoSession("DEMO-waiting")
                 val waiting = example.copy(
                     questions = example.questions.map { it.copy(requiresMedia = true) },

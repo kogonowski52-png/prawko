@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -59,6 +61,43 @@ import pl.prawko.app.ui.theme.PrawkoTheme
 class RunningExamTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun waitingForMediaKeepsTheQuestionAndActionsLockedOnPhoneAndTablets() {
+        val (initial, questions) = demoExam()
+        val id = requireNotNull(initial.currentQuestion).questionId
+        val waiting = initial.copy(waitingForMediaSinceMs = 0L)
+        var state by mutableStateOf(waiting.runningAt(90_000, questions))
+        var width by mutableIntStateOf(360)
+        compose.setContent {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val pixels = with(LocalDensity.current) { maxWidth.toPx() }
+                key(width) {
+                    CompositionLocalProvider(LocalDensity provides Density(pixels / width, 1.15f)) {
+                        PrawkoTheme {
+                            RunningExam(state, EmptyMedia, {}, { _, _ -> }, {}, {})
+                        }
+                    }
+                }
+            }
+        }
+        for (size in listOf(360, 600, 960)) {
+            compose.runOnIdle {
+                width = size
+                state = waiting.runningAt(90_000, questions)
+            }
+            compose.onNodeWithText("Wczytywanie materiału").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Czas egzaminu 25:00").assertIsDisplayed()
+            compose.onNodeWithText(questions.getValue(id).prompt).assertDoesNotExist()
+            compose.onNodeWithText("TAK").assertDoesNotExist()
+            compose.onNodeWithText("Dalej bez odpowiedzi").assertDoesNotExist()
+            compose.runOnIdle {
+                state = ExamEngine.mediaReady(waiting, id, clockAt(90_000)).runningAt(90_000, questions)
+            }
+            compose.onNodeWithText(questions.getValue(id).prompt).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Odpowiedzi za 00:20").assertIsDisplayed()
+        }
+    }
 
     @Test
     fun phasesAndActionsRemainUsableAtThreeWidthsWithLargeFonts() {

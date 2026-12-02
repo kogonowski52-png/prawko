@@ -8,6 +8,17 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE exam_attempts ADD COLUMN waitingForMediaSinceMs INTEGER")
         db.execSQL("ALTER TABLE exam_attempts ADD COLUMN mediaWaitMs INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE exam_attempt_questions ADD COLUMN requiresMedia INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            UPDATE exam_attempt_questions SET requiresMedia = 1
+            WHERE EXISTS (
+                SELECT 1 FROM exam_attempts AS attempt
+                JOIN question_media AS media ON media.datasetVersion = attempt.datasetVersion
+                WHERE attempt.activeSlot = 1 AND attempt.id = exam_attempt_questions.attemptId
+                  AND media.questionId = exam_attempt_questions.questionId AND media.role = 'QUESTION'
+            )
+            """.trimIndent(),
+        )
     }
 }
 
