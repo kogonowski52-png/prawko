@@ -5,6 +5,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -39,6 +42,7 @@ import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamDrawResult
 import pl.prawko.app.domain.exam.ExamEngine
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.navigation.PrawkoApp
 import pl.prawko.app.ui.navigation.PrawkoFeatures
@@ -66,7 +70,7 @@ class PrawkoNavigationTest {
         showApp(UserPreferences())
 
         compose.onNodeWithText("Przejdź do pulpitu").performScrollTo().performClick()
-        compose.onNodeWithText("Zobacz egzamin").performScrollTo().performClick()
+        compose.onNodeWithText("Egzamin").performClick()
         awaitText("Brak bazy pytań").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Wróć").performClick()
         compose.onNodeWithText("Start").assertIsSelected()
@@ -76,12 +80,10 @@ class PrawkoNavigationTest {
     fun studyExplainsMissingQuestionsAndSettingsApplyAppearance() {
         showApp(UserPreferences(onboardingCompleted = true))
 
-        compose.onNodeWithText("Tryby").performClick()
-        compose.onNodeWithText("Wybierz tryb").assertIsDisplayed()
-        compose.onNodeWithText("Nauka").performScrollTo().performClick()
+        compose.onNodeWithText("Nauka").performClick()
         compose.onNodeWithText("Brak bazy pytań").assertIsDisplayed()
         compose.onNodeWithText("Wróć").performScrollTo().performClick()
-        compose.onNodeWithText("Tryby").assertIsSelected()
+        compose.onNodeWithText("Start").assertIsSelected()
         compose.onNodeWithText("Ustawienia").performClick()
         compose.onNodeWithText("Ciemny").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("Wersja ", substring = true).performScrollTo().assertHasNoClickAction()
@@ -92,10 +94,11 @@ class PrawkoNavigationTest {
     @Test
     fun demoStudyPersistsProgressAndExamHistoryOpensMistakeReview() {
         seedDemoExam()
+        seedDemoExam(passed = true)
         val version = showApp(UserPreferences(onboardingCompleted = true), demo = true)!!
         compose.onNodeWithText("DEMO · Dane syntetyczne").assertIsDisplayed()
-        compose.onNodeWithText("Nauka pytań").performScrollTo().performClick()
-        awaitText("Rozpocznij naukę").performScrollTo().performClick()
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Rozpocznij naukę").performClick()
         compose.onNodeWithText("NIE").performScrollTo().performClick()
         compose.onNodeWithText("Sprawdź odpowiedź").performClick()
         awaitText("Dobra odpowiedź").performScrollTo().assertIsDisplayed()
@@ -105,11 +108,21 @@ class PrawkoNavigationTest {
 
         compose.onNodeWithContentDescription("Wróć").performClick()
         compose.onNodeWithText("Zakończ serię").performClick()
-        compose.onNodeWithText("Zobacz statystyki").performScrollTo().performClick()
+        compose.onNodeWithText("Start").performClick()
+        awaitText("Kontynuuj naukę").assertIsDisplayed().performClick()
+        val catalog = DemoQuestionRepository()
+        val remaining = runBlocking { catalog.observeQuestions(version).first().size - 1 }
+        awaitText("Pytanie 1 z $remaining").assertIsDisplayed()
+        compose.onNodeWithText("Postępy").performClick()
         awaitText("Przerobione pytania").assertIsDisplayed()
         compose.onNodeWithText("Historia").performClick()
+        awaitText("Wyniki ostatnich prób").assertIsDisplayed()
         awaitText("0 / 74 pkt", substring = true).performClick()
         compose.onNodeWithText("Wynik egzaminu").assertIsDisplayed()
+        compose.onNodeWithTag("exam-result").performScrollToNode(hasText("Przejrzyj odpowiedzi"))
+        awaitText("Przejrzyj odpowiedzi").assertIsDisplayed().performClick()
+        awaitText("Przegląd odpowiedzi").assertIsDisplayed()
+        compose.onNodeWithTag("exam-result").performScrollToNode(hasText("Przećwicz błędy"))
         awaitText("Przećwicz błędy").performScrollTo().performClick()
         awaitText("Powtórka błędów").assertIsDisplayed()
     }
@@ -117,17 +130,40 @@ class PrawkoNavigationTest {
     @Test
     fun selectedQuickModeIsRememberedAndStartsWithAvailableAnswers() {
         showApp(UserPreferences(onboardingCompleted = true), demo = true)
-        compose.onNodeWithText("Zobacz egzamin").performScrollTo().performClick()
+        compose.onNodeWithText("Egzamin").performClick()
         awaitText("Egzamin jak w WORD").performScrollTo().assertIsSelected()
         awaitText("Szybki egzamin").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Wróć").performScrollTo().performClick()
-        compose.onNodeWithText("Zobacz egzamin").performScrollTo().performClick()
+        compose.onNodeWithText("Egzamin").performClick()
         awaitText("Szybki egzamin").performScrollTo().assertIsSelected()
         awaitText("Rozpocznij egzamin").performScrollTo().performClick()
         awaitText("Pytanie 1 z 32").assertIsDisplayed()
+        compose.onNodeWithText("Postępy").assertDoesNotExist()
         compose.onNodeWithText("TAK").assertIsEnabled()
         compose.onNodeWithText("Następne pytanie").assertIsEnabled().performClick()
         awaitText("Pytanie 2 z 32").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Opuść egzamin").performClick()
+        compose.onNodeWithText("Opuść ekran").performClick()
+        compose.onNodeWithText("Start").assertIsSelected()
+        compose.onNodeWithText("Egzamin").performClick()
+        awaitText("Pytanie 2 z 32").assertIsDisplayed()
+    }
+
+    @Test
+    fun studyKeepsFiltersAcrossTabsAndDashboardCanOpenAFavoriteCollection() {
+        showApp(UserPreferences(onboardingCompleted = true), demo = true)
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Nierozwiązane").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Losowo").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Ustawienia").performClick()
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Nierozwiązane").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Losowo").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Start").performClick()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Ulubione pytania"))
+        compose.onNodeWithText("Ulubione pytania").performClick()
+        awaitText("Ulubione").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Dotknij gwiazdki przy pytaniu, żeby je tu zapisać.").assertIsDisplayed()
     }
 
     private fun awaitText(text: String, substring: Boolean = false): SemanticsNodeInteraction {
@@ -142,15 +178,21 @@ class PrawkoNavigationTest {
         return compose.onNodeWithText(text, substring = substring)
     }
 
-    private fun seedDemoExam() = runBlocking {
+    private fun seedDemoExam(passed: Boolean = false) = runBlocking {
         val catalog = DemoQuestionRepository()
         val version = catalog.activeDatasetVersion.first()
         val selected = ExamEngine.draw(
             catalog.observeQuestions(version).first(), version, LicenseCategory.B, { true },
         ) as ExamDrawResult.Ready
-        val clock = ExamClock(0, "DEMO-boot", 1_700_000_000_000)
-        val started = ExamEngine.start("DEMO-history", version, LicenseCategory.B, selected.questions, clock)
-        val result = ExamEngine.reconcile(started, clock.copy(elapsedRealtimeMs = ExamRules.TOTAL_TIME_MS))
+        val clock = ExamClock(0, "DEMO-boot", if (passed) 1_700_001_700_000 else 1_700_000_000_000)
+        val started = ExamEngine.start(
+            if (passed) "DEMO-history-passed" else "DEMO-history", version, LicenseCategory.B, selected.questions, clock,
+            if (passed) ExamMode.QUICK else ExamMode.WORD,
+        )
+        val result = if (passed) started.questions.fold(started) { session, question ->
+            val chosen = ExamEngine.choose(session, question.questionId, question.correctChoice, clock)
+            ExamEngine.submit(chosen, question.questionId, clock)
+        } else ExamEngine.reconcile(started, clock.copy(elapsedRealtimeMs = ExamRules.TOTAL_TIME_MS))
         val exams = RoomExamRepository(database)
         assertTrue(exams.start(started))
         assertTrue(exams.save(started, result))

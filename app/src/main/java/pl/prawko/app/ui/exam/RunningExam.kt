@@ -1,10 +1,5 @@
 package pl.prawko.app.ui.exam
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,9 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -39,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,6 +47,9 @@ import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamPhase
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.components.AnswerChoices
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.LabelPill
+import pl.prawko.app.ui.components.QuestionWorkspace
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
@@ -93,7 +88,7 @@ internal fun RunningExam(
         }
     }
 
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+    Column(Modifier.widthIn(max = 1_040.dp).fillMaxSize()) {
         Column(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -108,68 +103,48 @@ internal fun RunningExam(
         }
 
         key(session.id, question.id) {
-            Column(
-                modifier = Modifier.weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (specialist) "Pytanie specjalistyczne" else "Pytanie podstawowe",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            QuestionWorkspace(
+                modifier = Modifier.weight(1f),
+                context = {
+                    ContentCard {
+                        LabelPill(if (specialist) "Pytanie specjalistyczne" else "Pytanie podstawowe")
+                        if (!waitingForMedia || !timed) {
+                            Text(question.prompt, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                    val elapsed = ((session.waitingForMediaSinceMs ?: clock.elapsedRealtimeMs) -
+                        session.questionStartedAtElapsedMs).coerceAtLeast(0)
+                    QuestionMediaContent(
+                        question = question,
+                        repository = mediaRepository,
+                        controls = !timed && !waitingForMedia,
+                        playing = timed && (phase == ExamPhase.READING || specialist && answering),
+                        videoStartPositionMs = when {
+                            !timed -> 0
+                            specialist -> elapsed
+                            else -> elapsed.coerceAtMost(ExamRules.BASIC_READING_TIME_MS)
+                        },
+                        onUnavailable = { onMediaUnavailable(question.id) },
+                        forExam = true,
+                        onReady = { onMediaReady(question.id) },
                     )
-                    var entered by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { entered = true }
-                    val opacity by animateFloatAsState(
-                        targetValue = if (entered) 1f else 0.86f,
-                        animationSpec = tween(140),
-                        label = "Treść pytania",
-                    )
-                    if (!waitingForMedia || !timed) {
-                        Text(
-                            question.prompt,
-                            modifier = Modifier.alpha(opacity).semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge,
+                },
+                answers = {
+                    if (answering) {
+                        AnswerChoices(
+                            answers = question.answers,
+                            selection = choice,
+                            enabled = !submitting,
+                            onSelect = { selected ->
+                                if (!submitting && choice != selected) {
+                                    pendingChoice = selected
+                                    onChoose(question.id, selected)
+                                }
+                            },
                         )
                     }
-                }
-                val elapsed = ((session.waitingForMediaSinceMs ?: clock.elapsedRealtimeMs) -
-                    session.questionStartedAtElapsedMs).coerceAtLeast(0)
-                QuestionMediaContent(
-                    question = question,
-                    repository = mediaRepository,
-                    controls = !timed && !waitingForMedia,
-                    playing = timed && (phase == ExamPhase.READING || specialist && answering),
-                    videoStartPositionMs = when {
-                        !timed -> 0
-                        specialist -> elapsed
-                        else -> elapsed.coerceAtMost(ExamRules.BASIC_READING_TIME_MS)
-                    },
-                    onUnavailable = { onMediaUnavailable(question.id) },
-                    forExam = true,
-                    onReady = { onMediaReady(question.id) },
-                )
-                AnimatedVisibility(
-                    visible = answering,
-                    enter = fadeIn(tween(150)),
-                    exit = ExitTransition.None,
-                ) {
-                    AnswerChoices(
-                        answers = question.answers,
-                        selection = choice,
-                        enabled = answering && !submitting,
-                        onSelect = { selected ->
-                            if (!submitting && choice != selected) {
-                                pendingChoice = selected
-                                onChoose(question.id, selected)
-                            }
-                        },
-                    )
-                }
-            }
+                },
+            )
         }
 
         if (answering) {
@@ -270,6 +245,10 @@ private fun ExamPhaseStatus(phase: ExamPhase, time: String) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            PrawkoIcon(
+                if (phase == ExamPhase.ANSWERING) PrawkoSymbol.LIST else PrawkoSymbol.CLOCK,
+                Modifier.size(19.dp),
+            )
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             if (phase == ExamPhase.READING || phase == ExamPhase.ANSWERING) {
                 Column(

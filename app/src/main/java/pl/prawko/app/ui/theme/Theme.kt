@@ -18,64 +18,64 @@ import androidx.compose.ui.unit.sp
 import pl.prawko.app.R
 
 object PrawkoPalette {
-    val Ink = Color(0xFF132238)
-    val Forest = Color(0xFF265537)
-    val Hero = Color(0xFF122638)
-    val HeroRaised = Color(0xFF1D3648)
-    val HeroMuted = Color(0xFFB9CDD5)
-    val Mint = Color(0xFFBBED70)
+    val Ink = Color(0xFF142640)
+    val Forest = Color(0xFF225D4B)
+    val Hero = Color(0xFF10253D)
+    val HeroRaised = Color(0xFF293F54)
+    val HeroMuted = Color(0xFFBED0DD)
+    val Mint = Color(0xFFBDEFD2)
 }
 
 private val LightColors = lightColorScheme(
     primary = PrawkoPalette.Forest,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6EBC4),
-    onPrimaryContainer = Color(0xFF182C19),
-    inversePrimary = Color(0xFFADE1A5),
+    primaryContainer = Color(0xFFC9EDDB),
+    onPrimaryContainer = Color(0xFF14352B),
+    inversePrimary = PrawkoPalette.Mint,
     secondary = Color(0xFF475D4A),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6F2DA),
-    onSecondaryContainer = Color(0xFF243623),
+    secondaryContainer = Color(0xFFDEF3E8),
+    onSecondaryContainer = Color(0xFF164231),
     tertiary = Color(0xFF385C75),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFD9ECFA),
     onTertiaryContainer = Color(0xFF17394F),
-    background = Color(0xFFF5F7F4),
+    background = Color(0xFFF4F7FA),
     onBackground = PrawkoPalette.Ink,
     surface = Color.White,
     onSurface = PrawkoPalette.Ink,
     surfaceVariant = Color(0xFFEBEFEA),
     onSurfaceVariant = Color(0xFF46564F),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF7F9F6),
-    surfaceContainer = Color(0xFFF0F3EF),
-    surfaceContainerHigh = Color(0xFFEAF0E9),
-    surfaceContainerHighest = Color(0xFFE3EAE2),
+    surfaceContainerLow = Color(0xFFF7F9FC),
+    surfaceContainer = Color(0xFFEDF2F6),
+    surfaceContainerHigh = Color(0xFFE8EEF3),
+    surfaceContainerHighest = Color(0xFFE0E8EF),
     surfaceDim = Color(0xFFDCE5DA),
     surfaceBright = Color.White,
     inverseSurface = PrawkoPalette.Hero,
     inverseOnSurface = Color(0xFFEDF4F7),
     outline = Color(0xFF6B7D71),
-    outlineVariant = Color(0xFFD5E1D6),
+    outlineVariant = Color(0xFFD7E1E9),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFADE1A5),
-    onPrimary = Color(0xFF142D1B),
-    primaryContainer = Color(0xFF274732),
-    onPrimaryContainer = Color(0xFFDDF5D2),
+    primary = PrawkoPalette.Mint,
+    onPrimary = Color(0xFF102C25),
+    primaryContainer = Color(0xFF234A3D),
+    onPrimaryContainer = Color(0xFFD8F5E5),
     inversePrimary = PrawkoPalette.Forest,
     secondary = Color(0xFFC2D5BE),
     onSecondary = Color(0xFF223527),
-    secondaryContainer = Color(0xFF253B31),
-    onSecondaryContainer = Color(0xFFDFECDD),
+    secondaryContainer = Color(0xFF234236),
+    onSecondaryContainer = Color(0xFFD9F4E3),
     tertiary = Color(0xFFA6CFEA),
     onTertiary = Color(0xFF143247),
     tertiaryContainer = Color(0xFF263E51),
     onTertiaryContainer = Color(0xFFD6ECF9),
-    background = Color(0xFF101C25),
+    background = Color(0xFF101B2A),
     onBackground = Color(0xFFE9F1F6),
-    surface = Color(0xFF182731),
+    surface = Color(0xFF182637),
     onSurface = Color(0xFFE9F1F6),
     surfaceVariant = Color(0xFF24343E),
     onSurfaceVariant = Color(0xFFBFCCD2),
@@ -89,7 +89,7 @@ private val DarkColors = darkColorScheme(
     inverseSurface = Color(0xFFE9F1F6),
     inverseOnSurface = PrawkoPalette.Ink,
     outline = Color(0xFF879A98),
-    outlineVariant = Color(0xFF40524F),
+    outlineVariant = Color(0xFF35465B),
 )
 
 private val DmSans = FontFamily(
@@ -133,9 +133,9 @@ private val PrawkoTypography = Typography(
 private val PrawkoShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable

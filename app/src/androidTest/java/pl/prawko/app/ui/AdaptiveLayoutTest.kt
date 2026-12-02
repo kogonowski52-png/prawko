@@ -10,10 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,7 +41,7 @@ class AdaptiveLayoutTest {
                 val pixels = with(LocalDensity.current) { maxWidth.toPx() }
                 key(widthDp) {
                     CompositionLocalProvider(LocalDensity provides Density(pixels / widthDp, 1.15f)) {
-                        PrawkoTheme {
+                        PrawkoTheme(darkTheme = widthDp >= 960) {
                             DashboardScreen(QuestionAvailability.AVAILABLE, { examClicks++ }, {}, {})
                         }
                     }
@@ -46,18 +49,19 @@ class AdaptiveLayoutTest {
             }
         }
 
-        val exam = compose.onNodeWithText("Egzamin próbny")
-        val study = compose.onNodeWithText("Nauka i postęp")
-        for (width in listOf(360, 600, 960)) {
+        val exam = compose.onNodeWithText("Egzamin WORD")
+        val study = compose.onNodeWithText("Rozpocznij naukę")
+        for (width in listOf(320, 600, 960)) {
             compose.runOnIdle { widthDp = width }
-            exam.performScrollTo().assertIsDisplayed()
-            study.performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Egzamin WORD"))
+            exam.assertIsDisplayed()
+            study.assertIsDisplayed()
             val examBounds = exam.fetchSemanticsNode().boundsInRoot
             val studyBounds = study.fetchSemanticsNode().boundsInRoot
             val positions = "${width}dp: exam $examBounds, study $studyBounds"
-            if (width >= 640) assertTrue(positions, studyBounds.left > examBounds.right)
-            else assertTrue(positions, studyBounds.top > examBounds.bottom)
-            compose.onNodeWithText("Zobacz egzamin").performScrollTo().performClick()
+            if (width >= 740) assertTrue(positions, examBounds.left > studyBounds.right)
+            else assertTrue(positions, examBounds.top > studyBounds.bottom)
+            exam.performClick()
         }
         assertEquals(3, examClicks)
     }
@@ -70,7 +74,7 @@ class AdaptiveLayoutTest {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val pixels = with(LocalDensity.current) { maxWidth.toPx() }
                 CompositionLocalProvider(LocalDensity provides Density(pixels / 960, 1.5f)) {
-                    PrawkoTheme {
+                    PrawkoTheme(darkTheme = true) {
                         SettingsScreen(
                             appearance = Appearance.SYSTEM,
                             onAppearanceChange = {},

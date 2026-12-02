@@ -1,7 +1,9 @@
 package pl.prawko.app.ui.progress
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SegmentedButton
@@ -33,46 +34,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import pl.prawko.app.domain.QuestionRepository
-import pl.prawko.app.domain.StudyProgressRepository
-import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamHistoryItem
-import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.exam.title
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.IconTile
+import pl.prawko.app.ui.components.ProgressTrack
+import pl.prawko.app.ui.components.ScreenTitle
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.theme.PrawkoPalette
+import pl.prawko.app.ui.theme.PrawkoTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressScreen(
-    studyProgressRepository: StudyProgressRepository,
-    examRepository: ExamRepository,
-    questionRepository: QuestionRepository,
-    datasetVersion: String?,
+internal fun ProgressScreen(
+    model: ProgressViewModel,
     isDemo: Boolean,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onAttemptClick: (String) -> Unit,
     onStudy: () -> Unit,
     modifier: Modifier = Modifier,
     showHistoryInitially: Boolean = false,
 ) {
-    val model: ProgressViewModel = viewModel(
-        key = "progress:${datasetVersion.orEmpty()}",
-        factory = viewModelFactory {
-            initializer { ProgressViewModel(studyProgressRepository, examRepository, questionRepository, datasetVersion) }
-        },
-    )
     val study by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
     var showHistory by rememberSaveable(showHistoryInitially) { mutableStateOf(showHistoryInitially) }
@@ -81,14 +76,15 @@ fun ProgressScreen(
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 940.dp).fillMaxWidth(),
             state = if (showHistory) historyScroll else studyScroll,
             contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ProgressHeader("Twój postęp", isDemo, onBack)
+                    if (onBack == null) ScreenTitle("Twój postęp", description = "Nauka i wyniki egzaminów")
+                    else ProgressHeader("Historia egzaminów", isDemo, onBack)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
@@ -127,7 +123,9 @@ fun ProgressScreen(
                             )
                         }
                     } else {
-                        item { PrawkoSectionLabel("Ostatnie próby") }
+                        val scored = state.data.filter { it.session.isScoredAttempt() }.take(6).asReversed()
+                        if (scored.size >= 2) item("chart") { ResultsChart(scored) }
+                        item("recent") { PrawkoSectionLabel("Ostatnie próby") }
                         items(state.data, key = { "attempt:${it.session.id}" }) { attempt ->
                             HistoryCard(attempt, onClick = { onAttemptClick(attempt.session.id) })
                         }
@@ -164,81 +162,108 @@ fun ProgressScreen(
 
 @Composable
 private fun StudyStatistics(totals: StudyTotals, onStudy: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = PrawkoPalette.Hero,
-            contentColor = PrawkoPalette.Mint,
-            shape = MaterialTheme.shapes.extraLarge,
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Przerobione pytania", style = MaterialTheme.typography.titleMedium, color = PrawkoPalette.HeroMuted)
-                val available = totals.types.sumOf { it.total }
-                Text("${totals.answeredQuestions} z $available", style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"))
-                LinearProgressIndicator(
-                    progress = { totals.answeredQuestions.toFloat() / available },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).semantics {
-                        stateDescription = "${totals.answeredQuestions} z $available pytań"
-                    },
-                    color = PrawkoPalette.Mint,
-                    trackColor = PrawkoPalette.HeroRaised,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {},
-                )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 700.dp && LocalDensity.current.fontScale <= 1.3f
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (wide) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StudyProgressCard(totals, Modifier.weight(1f))
+                    StudyMetrics(totals, Modifier.weight(1f))
+                }
+            } else {
+                StudyProgressCard(totals)
+                StudyMetrics(totals)
             }
-        }
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StudyMetric(totals.accuracyPercentage?.let { "$it%" } ?: "—", "Skuteczność", Modifier.weight(1f))
-            StudyMetric(totals.attempts.toString(), "Odpowiedzi", Modifier.weight(1f))
-        }
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StudyMetric(totals.mistakes.toString(), "Do powtórki", Modifier.weight(1f))
-            StudyMetric(totals.favorites.toString(), "Ulubione", Modifier.weight(1f))
-        }
-        PrawkoSectionLabel("Pytania według rodzaju")
-        OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                totals.types.forEach { group ->
+            PrawkoSectionLabel("Postęp według rodzaju pytań")
+            ContentCard {
+                totals.types.forEach { type ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(group.type.progressLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "${group.answered} / ${group.total}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(type.type.progressLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text("${type.answered} z ${type.total}", style = MaterialTheme.typography.labelLarge)
                         }
-                        LinearProgressIndicator(
-                            progress = { if (group.total == 0) 0f else group.answered.toFloat() / group.total },
-                            modifier = Modifier.fillMaxWidth().semantics {
-                                stateDescription = "${group.answered} z ${group.total} pytań"
-                            }.height(4.dp),
-                            gapSize = 0.dp,
-                            drawStopIndicator = {},
-                        )
+                        ProgressTrack(type.answered.toFloat() / type.total.coerceAtLeast(1), "${type.answered} z ${type.total} pytań")
                     }
                 }
             }
+            PrawkoPrimaryButton(
+                text = if (totals.attempts == 0L) "Rozpocznij naukę" else "Wróć do nauki",
+                onClick = onStudy, modifier = Modifier.fillMaxWidth(), symbol = PrawkoSymbol.BOOK,
+            )
         }
-        PrawkoPrimaryButton(
-            text = if (totals.attempts == 0L) "Rozpocznij naukę" else "Wróć do nauki",
-            onClick = onStudy,
-            modifier = Modifier.fillMaxWidth(),
-            symbol = PrawkoSymbol.BOOK,
-        )
     }
 }
 
 @Composable
-private fun StudyMetric(value: String, label: String, modifier: Modifier = Modifier) {
-    OutlinedCard(modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge)
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun StudyProgressCard(totals: StudyTotals, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), color = PrawkoPalette.Hero, contentColor = PrawkoPalette.Mint, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.padding(19.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrawkoIcon(PrawkoSymbol.TARGET, Modifier.size(24.dp))
+            Text("Przerobione pytania", style = MaterialTheme.typography.titleMedium, color = PrawkoPalette.HeroMuted)
+            Text(
+                "${totals.answeredQuestions} z ${totals.totalQuestions}",
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+            )
+            ProgressTrack(
+                totals.answeredQuestions.toFloat() / totals.totalQuestions.coerceAtLeast(1),
+                "${totals.answeredQuestions} z ${totals.totalQuestions} pytań",
+                color = PrawkoPalette.Mint, track = PrawkoPalette.HeroRaised,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudyMetrics(totals: StudyTotals, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StudyMetric(totals.accuracyPercentage?.let { "$it%" } ?: "—", "Skuteczność", PrawkoSymbol.TARGET, Modifier.weight(1f))
+            StudyMetric((totals.attempts - totals.correct).toString(), "Błędne odpowiedzi", PrawkoSymbol.CLOSE, Modifier.weight(1f))
+        }
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StudyMetric(totals.mistakes.toString(), "Do powtórki", PrawkoSymbol.REPLAY, Modifier.weight(1f))
+            StudyMetric(totals.favorites.toString(), "Ulubione", PrawkoSymbol.STAR, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun StudyMetric(value: String, label: String, icon: PrawkoSymbol, modifier: Modifier) {
+    ContentCard(modifier.fillMaxHeight()) {
+        IconTile(icon)
+        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ResultsChart(attempts: List<ExamHistoryItem>) {
+    val colors = MaterialTheme.colorScheme
+    val description = attempts.joinToString { attempt -> "${attempt.session.score} z ${ExamRules.MAX_SCORE}" }
+    ContentCard {
+        PrawkoSectionLabel("Wyniki ostatnich prób")
+        Text("Od najstarszej do najnowszej · próg ${ExamRules.PASS_SCORE} pkt", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Canvas(Modifier.fillMaxWidth().height(100.dp).semantics { contentDescription = "Wyniki punktowe: $description" }) {
+            val width = size.width / attempts.size
+            for ((index, attempt) in attempts.withIndex()) {
+                val bar = size.height * (attempt.session.score.toFloat() / ExamRules.MAX_SCORE).coerceIn(0f, 1f)
+                drawRect(colors.surfaceContainer, Offset(width * (index + 0.18f), 0f), Size(width * 0.64f, size.height))
+                drawRect(
+                    if (attempt.session.passed) colors.primary else colors.tertiary,
+                    Offset(width * (index + 0.18f), size.height - bar),
+                    Size(width * 0.64f, bar),
+                )
+            }
+            val threshold = size.height * (1f - ExamRules.PASS_SCORE.toFloat() / ExamRules.MAX_SCORE)
+            drawLine(colors.outline, Offset(0f, threshold), Offset(size.width, threshold), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            attempts.forEach { attempt ->
+                Text(
+                    attempt.session.score.toString(), Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
 }
@@ -246,7 +271,7 @@ private fun StudyMetric(value: String, label: String, modifier: Modifier = Modif
 @Composable
 private fun HistoryCard(attempt: ExamHistoryItem, onClick: () -> Unit) {
     val session = attempt.session
-    val isScored = session.completion == ExamCompletion.COMPLETED || session.completion == ExamCompletion.TIME_EXPIRED
+    val isScored = session.isScoredAttempt()
     val date = remember(attempt.completedAtEpochMillis) { formatAttemptDate(attempt.completedAtEpochMillis) }
     OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Row(
@@ -254,7 +279,7 @@ private fun HistoryCard(attempt: ExamHistoryItem, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProgressIconTile(PrawkoSymbol.EXAM)
+            IconTile(PrawkoSymbol.EXAM, accent = session.passed)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = if (isScored) "${session.score} / ${ExamRules.MAX_SCORE} pkt • ${session.outcomeLabel()}" else "Egzamin przerwany",
@@ -267,6 +292,19 @@ private fun HistoryCard(attempt: ExamHistoryItem, onClick: () -> Unit) {
                 )
             }
             PrawkoIcon(PrawkoSymbol.CHEVRON_RIGHT, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Preview(name = "Postępy — pierwsze uruchomienie", showBackground = true, widthDp = 390, heightDp = 800)
+@Composable
+private fun ProgressPreview() {
+    PrawkoTheme(darkTheme = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            StudyStatistics(
+                StudyTotals(0, 0, 0, 0, 0, pl.prawko.app.domain.QuestionType.entries.map { StudyTypeTotal(it, 0, 0) }),
+                {},
+            )
         }
     }
 }

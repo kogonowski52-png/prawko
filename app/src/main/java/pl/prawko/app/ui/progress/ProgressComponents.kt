@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,6 +23,10 @@ import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamSession
 import pl.prawko.app.ui.components.PrawkoIcon
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.IconTile
+import pl.prawko.app.ui.components.LabelPill
+import pl.prawko.app.ui.components.ScreenTitle
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
 import java.text.DateFormat
@@ -37,29 +37,21 @@ import java.util.Locale
 internal fun ProgressHeader(title: String, isDemo: Boolean, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape)) {
             PrawkoIcon(PrawkoSymbol.ARROW_LEFT, contentDescription = "Wróć")
         }
-        if (isDemo) {
-            Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                shape = CircleShape,
-            ) {
-                Text("DEMO", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
-            }
-        }
+        ScreenTitle(title, modifier = Modifier.weight(1f))
+        if (isDemo) LabelPill("DEMO")
     }
-    Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
 }
 
 @Composable
 internal fun ProgressLoading() {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 220.dp),
+        Modifier.fillMaxWidth().heightIn(min = 108.dp),
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(
@@ -76,23 +68,11 @@ internal fun ProgressMessage(
     action: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ProgressIconTile(icon)
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            if (action != null && onAction != null) PrawkoPrimaryButton(action, onAction)
-        }
-    }
-}
-
-@Composable
-internal fun ProgressIconTile(icon: PrawkoSymbol) {
-    Box(
-        modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium),
-        contentAlignment = Alignment.Center,
-    ) {
-        PrawkoIcon(icon, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+    ContentCard {
+        IconTile(icon, accent = true)
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        if (action != null && onAction != null) PrawkoPrimaryButton(action, onAction)
     }
 }
 

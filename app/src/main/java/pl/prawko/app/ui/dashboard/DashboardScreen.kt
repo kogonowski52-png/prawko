@@ -1,253 +1,304 @@
 package pl.prawko.app.ui.dashboard
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.prawko.app.R
 import pl.prawko.app.domain.QuestionAvailability
+import pl.prawko.app.domain.exam.ExamHistoryItem
+import pl.prawko.app.domain.exam.ExamMode
+import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.ui.components.ActionTile
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.IconTile
+import pl.prawko.app.ui.components.LabelPill
+import pl.prawko.app.ui.components.ProgressRing
+import pl.prawko.app.ui.components.ProgressTrack
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoMark
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
+import pl.prawko.app.ui.components.ScreenTitle
+import pl.prawko.app.ui.progress.ProgressLoad
+import pl.prawko.app.ui.progress.ProgressViewModel
+import pl.prawko.app.ui.progress.StudyTotals
+import pl.prawko.app.ui.progress.formatAttemptDate
+import pl.prawko.app.ui.progress.isScoredAttempt
+import pl.prawko.app.ui.progress.outcomeLabel
+import pl.prawko.app.ui.study.StudyCollection
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
 @Composable
-fun DashboardScreen(
+internal fun DashboardDestination(
+    model: ProgressViewModel,
     availability: QuestionAvailability,
-    onExam: () -> Unit,
+    onExam: (ExamMode) -> Unit,
+    onStudy: (resume: Boolean) -> Unit,
+    onCollection: (StudyCollection) -> Unit,
+    onProgress: () -> Unit,
+    onSettings: () -> Unit,
+    onResult: (String) -> Unit,
+) {
+    val progress by model.study.collectAsStateWithLifecycle()
+    val history by model.history.collectAsStateWithLifecycle()
+    val attempts = (history as? ProgressLoad.Ready)?.data.orEmpty()
+    val lastAttempt = remember(attempts) { attempts.firstOrNull { it.session.isScoredAttempt() } ?: attempts.firstOrNull() }
+    val hasStarted = ((progress as? ProgressLoad.Ready)?.data?.answeredQuestions ?: 0) > 0
+    DashboardScreen(
+        availability, onExam, { onStudy(hasStarted) }, onProgress,
+        progress = progress, lastAttempt = lastAttempt,
+        onCollection = onCollection, onSettings = onSettings, onResult = onResult,
+        onReload = model::reloadStudy,
+    )
+}
+
+@Composable
+internal fun DashboardScreen(
+    availability: QuestionAvailability,
+    onExam: (ExamMode) -> Unit,
     onStudy: () -> Unit,
     onProgress: () -> Unit,
     modifier: Modifier = Modifier,
+    progress: ProgressLoad<StudyTotals?> = ProgressLoad.Ready(null),
+    lastAttempt: ExamHistoryItem? = null,
+    onCollection: (StudyCollection) -> Unit = {},
+    onSettings: () -> Unit = {},
+    onResult: (String) -> Unit = {},
+    onReload: () -> Unit = {},
 ) {
+    val totals = (progress as? ProgressLoad.Ready)?.data
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val wide = maxWidth >= 640.dp && LocalDensity.current.fontScale <= 1.3f
-        Column(
-            modifier = Modifier
-                .widthIn(max = if (wide) 960.dp else 640.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+        val wide = maxWidth >= 740.dp && LocalDensity.current.fontScale <= 1.3f
+        val pairs = maxWidth >= 342.dp && LocalDensity.current.fontScale <= 1.45f
+        LazyColumn(
+            Modifier.widthIn(max = if (wide) 1_060.dp else 640.dp).fillMaxWidth().testTag("dashboard"),
+            contentPadding = PaddingValues(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(17.dp),
         ) {
-            DashboardHeader()
-            Spacer(Modifier.height(22.dp))
-            Text(
-                text = "Przygotowanie do egzaminu",
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Ucz się teorii w swoim tempie.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
+            item("brand") { DashboardHeader(onSettings) }
+            item("welcome") { ScreenTitle("Cześć!", description = "Wybierz, co chcesz dziś przećwiczyć.") }
             if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    ExamCard(availability, onExam, Modifier.weight(1f))
-                    StudyLinks(onStudy, onProgress, Modifier.weight(1f))
+                item("overview") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(Modifier.weight(1.13f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            StudyOverview(progress, availability, onStudy, onReload)
+                            DashboardRecap(totals, lastAttempt, onProgress, onResult)
+                        }
+                        QuickActions(totals, pairs = true, onExam, onCollection, Modifier.weight(1f))
+                    }
                 }
             } else {
-                ExamCard(availability, onExam)
-                Spacer(Modifier.height(24.dp))
-                StudyLinks(onStudy, onProgress)
+                item("study") { StudyOverview(progress, availability, onStudy, onReload) }
+                item("shortcuts") { QuickActions(totals, pairs, onExam, onCollection) }
+                item("recap") { DashboardRecap(totals, lastAttempt, onProgress, onResult) }
             }
         }
     }
 }
 
 @Composable
-private fun StudyLinks(onStudy: () -> Unit, onProgress: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PrawkoSectionLabel("Nauka i postęp")
-        OutlinedCard(onClick = onStudy, modifier = Modifier.fillMaxWidth()) {
-            DashboardRow(PrawkoSymbol.BOOK, "Nauka pytań", "Wybierz rodzaj pytań i wracaj do błędów.")
-        }
-        OutlinedCard(onClick = onProgress, modifier = Modifier.fillMaxWidth()) {
-            DashboardRow(PrawkoSymbol.PROGRESS, "Twój postęp", "Statystyki odpowiedzi i historia egzaminów.")
-        }
-    }
-}
-
-@Composable
-private fun DashboardHeader() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PrawkoMark(modifier = Modifier.size(40.dp))
-            Spacer(Modifier.width(9.dp))
-            Text(
-                text = stringResource(R.string.brand_name),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ) {
-            Text(
-                text = "Kategoria B",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExamCard(availability: QuestionAvailability, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = PrawkoPalette.Hero,
-        contentColor = Color.White,
-        border = BorderStroke(1.dp, PrawkoPalette.HeroRaised),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier.size(44.dp)
-                        .background(PrawkoPalette.HeroRaised, MaterialTheme.shapes.medium),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PrawkoIcon(PrawkoSymbol.EXAM, Modifier.size(22.dp), tint = PrawkoPalette.Mint)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "Egzamin próbny",
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    Text(
-                        when (availability) {
-                            QuestionAvailability.UNAVAILABLE -> "Baza pytań jest jeszcze niedostępna."
-                            QuestionAvailability.AVAILABLE -> "32 pytania · dwa tryby"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PrawkoPalette.HeroMuted,
-                    )
-                }
-            }
-            Button(
-                onClick = onClick,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrawkoPalette.Mint,
-                    contentColor = PrawkoPalette.Hero,
-                ),
-            ) {
-                Text("Zobacz egzamin", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(8.dp))
-                PrawkoIcon(PrawkoSymbol.ARROW_RIGHT, Modifier.size(17.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun DashboardRow(
-    icon: PrawkoSymbol,
-    title: String,
-    description: String,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .background(
-                    color = colors.secondaryContainer,
-                    shape = RoundedCornerShape(13.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            PrawkoIcon(
-                symbol = icon,
-                modifier = Modifier.size(21.dp),
-                tint = colors.onSecondaryContainer,
-            )
-        }
+private fun DashboardHeader(onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PrawkoMark(Modifier.size(42.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+            Text(stringResource(R.string.brand_name), style = MaterialTheme.typography.titleLarge)
+            Text("Kategoria B", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
-        PrawkoIcon(symbol = PrawkoSymbol.CHEVRON_RIGHT, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 760)
-@Composable
-private fun DashboardLightPreview() {
-    PrawkoTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            DashboardScreen(QuestionAvailability.UNAVAILABLE, onExam = {}, onStudy = {}, onProgress = {})
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            IconButton(onClick = onSettings) { PrawkoIcon(PrawkoSymbol.SETTINGS, contentDescription = "Otwórz ustawienia") }
         }
     }
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 760)
 @Composable
-private fun DashboardDarkPreview() {
-    PrawkoTheme(darkTheme = true) {
+private fun StudyOverview(
+    progress: ProgressLoad<StudyTotals?>,
+    availability: QuestionAvailability,
+    onStudy: () -> Unit,
+    onReload: () -> Unit,
+) {
+    val totals = (progress as? ProgressLoad.Ready)?.data
+    val percentage = totals?.completionPercentage
+    val hasStarted = (totals?.answeredQuestions ?: 0) > 0
+    val showRing = LocalDensity.current.fontScale <= 1.4f
+    Surface(color = PrawkoPalette.Hero, contentColor = Color.White, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Twój postęp w nauce", color = PrawkoPalette.HeroMuted, style = MaterialTheme.typography.labelLarge)
+                    if (totals != null && percentage != null) {
+                        Text(
+                            "${totals.answeredQuestions} z ${totals.totalQuestions}",
+                            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                        Text(
+                            if (hasStarted) "przerobionych pytań" else "Zacznij od pierwszej odpowiedzi.",
+                            color = PrawkoPalette.HeroMuted,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (!showRing) Text("$percentage% ukończenia", style = MaterialTheme.typography.labelLarge)
+                    } else {
+                        Text(
+                            when (progress) {
+                                ProgressLoad.Loading -> "Wczytywanie postępu…"
+                                ProgressLoad.Failed -> "Postęp chwilowo niedostępny"
+                                is ProgressLoad.Ready -> if (availability == QuestionAvailability.AVAILABLE) "Katalog gotowy do nauki"
+                                else "Katalog pytań niedostępny"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
+                }
+                if (percentage != null && showRing) {
+                    ProgressRing(
+                        percentage / 100f, PrawkoPalette.Mint, PrawkoPalette.HeroRaised, Modifier.size(66.dp),
+                    ) {
+                        Text("$percentage%", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+            if (totals != null && percentage != null) {
+                ProgressTrack(
+                    totals.answeredQuestions.toFloat() / totals.totalQuestions,
+                    "$percentage procent katalogu",
+                    color = PrawkoPalette.Mint, track = PrawkoPalette.HeroRaised,
+                )
+            }
+            val retry = progress == ProgressLoad.Failed
+            Button(
+                onClick = if (retry) onReload else onStudy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(containerColor = PrawkoPalette.Mint, contentColor = PrawkoPalette.Hero),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    if (retry) "Spróbuj ponownie" else if (hasStarted) "Kontynuuj naukę" else "Rozpocznij naukę",
+                    Modifier.weight(1f),
+                )
+                PrawkoIcon(PrawkoSymbol.ARROW_RIGHT, Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActions(
+    totals: StudyTotals?,
+    pairs: Boolean,
+    onExam: (ExamMode) -> Unit,
+    onCollection: (StudyCollection) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        PrawkoSectionLabel("Szybkie akcje")
+        ShortcutRow(pairs, first = { tile ->
+            ActionTile("Egzamin WORD", PrawkoSymbol.CLOCK, { onExam(ExamMode.WORD) }, tile, "32 pytania · 25 min", accent = true)
+        }, second = { tile ->
+            ActionTile("Szybki egzamin", PrawkoSymbol.BOLT, { onExam(ExamMode.QUICK) }, tile, "We własnym tempie")
+        })
+        ShortcutRow(pairs, first = { tile ->
+            ActionTile("Powtórz błędy", PrawkoSymbol.REPLAY, { onCollection(StudyCollection.MISTAKES) }, tile, totals?.let { "${it.mistakes} do powtórki" })
+        }, second = { tile ->
+            ActionTile("Ulubione pytania", PrawkoSymbol.STAR, { onCollection(StudyCollection.FAVORITES) }, tile, totals?.let { "${it.favorites} zapisanych" }, accent = true)
+        })
+    }
+}
+
+@Composable
+private fun ShortcutRow(pairs: Boolean, first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    if (pairs) {
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            first(Modifier.weight(1f))
+            second(Modifier.weight(1f))
+        }
+    } else {
+        first(Modifier.fillMaxWidth())
+        second(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun DashboardRecap(totals: StudyTotals?, lastAttempt: ExamHistoryItem?, onProgress: () -> Unit, onResult: (String) -> Unit) {
+    ContentCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(PrawkoSymbol.PROGRESS, accent = true)
+            Column(Modifier.weight(1f)) {
+                Text("Podsumowanie", style = MaterialTheme.typography.titleMedium)
+                val accuracy = totals?.accuracyPercentage
+                Text(
+                    accuracy?.let { "Skuteczność nauki · $it%" } ?: "Skuteczność pojawi się po pierwszej odpowiedzi.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        lastAttempt?.let { attempt ->
+            val session = attempt.session
+            val scored = session.isScoredAttempt()
+            val date = remember(attempt.completedAtEpochMillis) { formatAttemptDate(attempt.completedAtEpochMillis) }
+            Surface(
+                onClick = { onResult(session.id) },
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (scored) "Ostatni wynik egzaminu" else "Ostatni egzamin", style = MaterialTheme.typography.titleSmall)
+                        Text("${session.outcomeLabel()} · $date", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (scored) LabelPill("${session.score}/${ExamRules.MAX_SCORE}")
+                    PrawkoIcon(PrawkoSymbol.CHEVRON_RIGHT, Modifier.size(17.dp))
+                }
+            }
+        }
+        TextButton(onClick = onProgress, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text("Zobacz pełne statystyki", Modifier.padding(end = 8.dp))
+            PrawkoIcon(PrawkoSymbol.ARROW_RIGHT, Modifier.size(17.dp))
+        }
+    }
+}
+
+@Preview(name = "Start — telefon", showBackground = true, widthDp = 360, heightDp = 856)
+@Preview(name = "Start — tablet", showBackground = true, widthDp = 900, heightDp = 820, uiMode = 0x20)
+@Composable
+private fun DashboardPreview() {
+    PrawkoTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            DashboardScreen(QuestionAvailability.UNAVAILABLE, onExam = {}, onStudy = {}, onProgress = {})
+            DashboardScreen(QuestionAvailability.UNAVAILABLE, {}, {}, {})
         }
     }
 }

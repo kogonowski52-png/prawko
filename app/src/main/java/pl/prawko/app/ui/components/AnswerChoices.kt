@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -57,7 +58,7 @@ internal fun AnswerChoices(
                 modifier = size,
             )
         }
-        if (shortAnswers && maxWidth >= 286.dp) {
+        if (shortAnswers && maxWidth >= 286.dp && LocalDensity.current.fontScale <= 1.45f) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 answers.choices.forEach { option(it, Modifier.weight(1f)) }
             }
@@ -123,8 +124,8 @@ private fun AnswerTile(
             if (letter != null) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = colors.surfaceContainerHighest,
-                    contentColor = colors.onSurface,
+                    color = if (selected || correct) colors.surface else colors.surfaceContainer,
+                    contentColor = if (incorrect) colors.error else if (selected || correct) colors.primary else colors.onSurface,
                 ) {
                     Text(
                         letter,

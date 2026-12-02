@@ -40,6 +40,18 @@ class StudyQueueTest {
         assertFalse(shuffled == order)
     }
 
+    @Test
+    fun unansweredIncludesUnseenFavoritesAndExcludesEveryRecordedAnswer() {
+        val pool = (1..4).map { demoQuestion(it.toString(), it.coerceAtMost(3)) }
+        val progress = mapOf(
+            "1" to StudyQuestionProgress(1, 0, false, false),
+            "2" to StudyQuestionProgress(0, 0, null, true),
+            "3" to StudyQuestionProgress(2, 1, true, true),
+        )
+        assertEquals(listOf(1, 3), studyQuestionIndices(pool, progress, StudyFilters(StudyCollection.UNANSWERED)))
+        assertEquals(listOf(3), studyQuestionIndices(pool, progress, StudyFilters(StudyCollection.UNANSWERED, points = 3)))
+    }
+
     private fun demoQuestion(id: String, points: Int) = Question(
         id = id,
         datasetVersion = "DEMO-study-unit",

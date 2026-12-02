@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -30,19 +31,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -58,8 +64,13 @@ import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.components.PrawkoIcon
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.IconTile
+import pl.prawko.app.ui.components.LabelPill
+import pl.prawko.app.ui.components.ScreenTitle
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.theme.PrawkoPalette
+import pl.prawko.app.ui.theme.PrawkoTheme
 
 @Composable
 fun ExamScreen(
@@ -73,6 +84,9 @@ fun ExamScreen(
     category: LicenseCategory = LicenseCategory.B,
     preferredMode: ExamMode = ExamMode.WORD,
     onModeSelected: (ExamMode) -> Unit = {},
+    requestedMode: ExamMode? = null,
+    onModeRequestHandled: () -> Unit = {},
+    onRunningChanged: (Boolean) -> Unit = {},
 ) {
     val application = LocalContext.current.applicationContext
     val factory = remember(questionRepository, examRepository, mediaRepository, category, application) {
@@ -92,6 +106,16 @@ fun ExamScreen(
     val viewModel: ExamViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(preferredMode) }
+    val runningChanged by rememberUpdatedState(onRunningChanged)
+    SideEffect { runningChanged(state is ExamScreenState.Running) }
+    DisposableEffect(Unit) { onDispose { runningChanged(false) } }
+    LaunchedEffect(requestedMode) {
+        if (requestedMode != null) {
+            mode = requestedMode
+            onModeSelected(requestedMode)
+            onModeRequestHandled()
+        }
+    }
     val completed = state as? ExamScreenState.Result
     LaunchedEffect(completed?.sessionId) {
         completed?.let { onResult(it.sessionId) }
@@ -216,20 +240,15 @@ private fun ExamOverview(
 ) {
     Column(
         Modifier
-            .widthIn(max = 640.dp)
+            .widthIn(max = 900.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        ExamToolbar(onBack)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ExamHeading(if (isDemo) "Egzamin DEMO" else "Egzamin próbny")
-            Text(
-                text = "Kategoria ${category.name}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExamToolbar(onBack)
+            ScreenTitle(if (isDemo) "Egzamin DEMO" else "Egzamin próbny", Modifier.weight(1f), "Kategoria ${category.name}")
         }
         when (state) {
             ExamScreenState.Loading -> ExamNotice("Przygotowywanie egzaminu") {
@@ -270,7 +289,7 @@ private fun ExamPlan(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PrawkoIcon(PrawkoSymbol.EXAM, tint = PrawkoPalette.Mint)
+            LabelPill("Zasady egzaminu", PrawkoPalette.HeroRaised, PrawkoPalette.Mint)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ExamMetric(ExamRules.QUESTION_COUNT.toString(), "pytania", Modifier.weight(1f))
                 ExamMetric("${ExamRules.PASS_SCORE}/${ExamRules.MAX_SCORE}", "próg punktów", Modifier.weight(1.25f))
@@ -280,18 +299,25 @@ private fun ExamPlan(
     if (state.shortages.isEmpty()) {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Wybierz tryb", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            ExamModeOption(
-                ExamMode.QUICK,
-                "Odpowiedzi dostępne od razu. Rozwiązuj pytania we własnym tempie.",
-                mode,
-                onModeSelected,
-            )
-            ExamModeOption(
-                ExamMode.WORD,
-                "Symulacja do 25 min. Pytania podstawowe: 20 s na zapoznanie się i 15 s na odpowiedź. Specjalistyczne: 50 s.",
-                mode,
-                onModeSelected,
-            )
+            val quick: @Composable (Modifier) -> Unit = { modifier ->
+                ExamModeOption(ExamMode.QUICK, "Odpowiadaj od razu, we własnym tempie.", mode, onModeSelected, modifier)
+            }
+            val word: @Composable (Modifier) -> Unit = { modifier ->
+                ExamModeOption(ExamMode.WORD, "25 minut. W podstawowych 20 s na zapoznanie się i 15 s na odpowiedź. W specjalistycznych 50 s.", mode, onModeSelected, modifier)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.3f) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        word(Modifier.weight(1f))
+                        quick(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        word(Modifier.fillMaxWidth())
+                        quick(Modifier.fillMaxWidth())
+                    }
+                }
+            }
         }
         Text("Po przejściu dalej odpowiedź zostaje zapisana.", style = MaterialTheme.typography.bodySmall)
     } else {
@@ -337,7 +363,7 @@ private fun ExamPlan(
 }
 
 @Composable
-private fun ExamModeOption(mode: ExamMode, details: String, selected: ExamMode, onSelect: (ExamMode) -> Unit) {
+private fun ExamModeOption(mode: ExamMode, details: String, selected: ExamMode, onSelect: (ExamMode) -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val checked = mode == selected
     Surface(
@@ -345,13 +371,14 @@ private fun ExamModeOption(mode: ExamMode, details: String, selected: ExamMode, 
         contentColor = if (checked) colors.onSecondaryContainer else colors.onSurface,
         border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant),
         shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         Row(
             Modifier.selectable(checked, role = Role.RadioButton, onClick = { onSelect(mode) }).padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconTile(if (mode == ExamMode.WORD) PrawkoSymbol.CLOCK else PrawkoSymbol.BOLT, accent = checked)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(mode.title, style = MaterialTheme.typography.titleMedium)
                 Text(details, style = MaterialTheme.typography.bodySmall)
@@ -385,24 +412,19 @@ private fun ExamToolbar(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ExamHeading(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.headlineMedium,
-        modifier = Modifier.semantics { heading() },
-    )
+private fun ExamNotice(title: String, content: @Composable ColumnScope.() -> Unit) {
+    ContentCard {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        content()
+    }
 }
 
+@Preview(name = "Egzamin — wybór trybu", showBackground = true, widthDp = 390, heightDp = 820)
 @Composable
-private fun ExamNotice(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            content()
+private fun ExamOverviewPreview() {
+    PrawkoTheme(darkTheme = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            ExamOverview(ExamScreenState.Intro("DEMO", emptyList()), LicenseCategory.B, true, {}, {}, {}, ExamMode.WORD, {})
         }
     }
 }

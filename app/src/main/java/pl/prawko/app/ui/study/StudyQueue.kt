@@ -9,6 +9,7 @@ internal enum class StudyCollection {
     ALL,
     MISTAKES,
     FAVORITES,
+    UNANSWERED,
 }
 
 internal enum class StudyOrder {
@@ -40,6 +41,7 @@ internal fun studyQuestionIndices(
         StudyCollection.ALL -> true
         StudyCollection.MISTAKES -> work?.lastCorrect == false
         StudyCollection.FAVORITES -> work?.isFavorite == true
+        StudyCollection.UNANSWERED -> (work?.attempts ?: 0) == 0
     }
     matchesCollection &&
         (filters.type == null || question.type == filters.type) &&

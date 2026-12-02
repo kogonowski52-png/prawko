@@ -10,7 +10,7 @@ on:
       version_name:
         description: Version displayed in Google Play
         type: string
-        default: '1.0.1'
+        default: '1.1.0'
 
 permissions:
   contents: read
@@ -59,8 +59,8 @@ jobs:
       - name: Test, lint and build Zdajko
         run: |
           version_code=$((10000 + GITHUB_RUN_NUMBER))
-          if (( version_code <= 10005 )); then
-            echo '::error::An update must have a versionCode higher than 10005.'
+          if (( version_code <= 10006 )); then
+            echo '::error::An update must have a versionCode higher than 10006.'
             exit 1
           fi
           echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"

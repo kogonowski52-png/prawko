@@ -27,6 +27,8 @@ Wersja sklepowa **Zdajko** używa pakietu `pl.prawko.app`. Pierwszy podpisany AA
 
 ## Nauka i egzamin
 
+Zdajko 1.1 ma pięć zakładek i osobny widok na szerokim ekranie. Start pokazuje zapisany postęp i skróty do trybów. [Porównanie ekranów i podglądy Compose](docs/zdajko-1.1-redesign.md)
+
 Nauka kategorii B oferuje kolejność losową lub według identyfikatorów, filtry typu i punktacji oraz serie z ulubionych pytań lub ostatnich błędów. Po sprawdzeniu odpowiedzi użytkownik widzi poprawny wybór, a Room zapisuje postęp dla wersji katalogu.
 
 Egzamin próbny losuje 32 różne pytania w sześciu koszykach punktowych. Przebieg i zegar są odtwarzane z Room po powrocie do próby. Postęp pokazuje statystyki nauki i historię egzaminów. Z wyniku można przejść do powtórki błędów z tej samej wersji katalogu. [Zasady egzaminu opisane w etapie 2](docs/etap-2-nauka-egzamin.md).

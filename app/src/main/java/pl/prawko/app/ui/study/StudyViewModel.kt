@@ -94,6 +94,18 @@ internal class StudyViewModel(
         if (queue.isNotEmpty()) saveSeries(StudySeries(state.filters.order.applyTo(queue)))
     }
 
+    fun resumeLearning() {
+        val state = state.value
+        if (!state.progressReady || state.progressFailed || state.series != null) return
+        val collection = when {
+            pool.any { (state.progress[it.id]?.attempts ?: 0) == 0 } -> StudyCollection.UNANSWERED
+            pool.any { state.progress[it.id]?.lastCorrect == false } -> StudyCollection.MISTAKES
+            else -> StudyCollection.ALL
+        }
+        updateFilters(StudyFilters(collection = collection, order = state.filters.order))
+        start()
+    }
+
     fun select(choice: AnswerChoice) {
         val series = state.value.series ?: return
         val question = currentQuestion(series) ?: return

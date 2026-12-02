@@ -5,17 +5,21 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -25,13 +29,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -40,6 +48,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.InputStream
 import org.json.JSONArray
 import pl.prawko.app.BuildConfig
@@ -55,16 +67,17 @@ import pl.prawko.app.ui.PrawkoUiState
 import pl.prawko.app.ui.components.CatalogModeBanner
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSymbol
-import pl.prawko.app.ui.dashboard.DashboardScreen
+import pl.prawko.app.ui.dashboard.DashboardDestination
 import pl.prawko.app.ui.exam.ExamScreen
-import pl.prawko.app.ui.modes.ModeSelectionScreen
 import pl.prawko.app.ui.onboarding.OnboardingScreen
 import pl.prawko.app.ui.progress.ExamResultScreen
 import pl.prawko.app.ui.progress.ProgressScreen
+import pl.prawko.app.ui.progress.ProgressViewModel
 import pl.prawko.app.ui.settings.MediaPackScreen
 import pl.prawko.app.ui.settings.MediaFolderScreen
 import pl.prawko.app.ui.settings.MediaDownloadScreen
 import pl.prawko.app.ui.settings.TestToolsScreen
+import pl.prawko.app.ui.study.StudyCollection
 
 internal class PrawkoFeatures(
     val questionRepository: QuestionRepository,
@@ -86,15 +99,15 @@ private const val MediaFolderRoute = "media-packs/folder"
 private const val MediaDownloadRoute = "media-packs/download"
 private const val TestToolsRoute = "test-tools"
 
-private enum class StudyMode(val route: String) {
-    STUDY("study"),
-    EXAM("exam"),
-}
+private const val ExamModeRequest = "requestedExamMode"
+private const val StudyCollectionRequest = "requestedStudyCollection"
+private const val ResumeStudy = "resume"
 
 private enum class AppTab(val route: String, val label: String, val icon: PrawkoSymbol) {
     DASHBOARD("dashboard", "Start", PrawkoSymbol.DASHBOARD),
-    MODES("modes", "Tryby", PrawkoSymbol.LAYERS),
-    PROGRESS("progress", "Postęp", PrawkoSymbol.PROGRESS),
+    STUDY("study", "Nauka", PrawkoSymbol.BOOK),
+    EXAM("exam", "Egzamin", PrawkoSymbol.EXAM),
+    PROGRESS("progress", "Postępy", PrawkoSymbol.PROGRESS),
     SETTINGS("settings", "Ustawienia", PrawkoSymbol.SETTINGS),
 }
 
@@ -111,8 +124,20 @@ internal fun PrawkoApp(
     val snackbar = remember { SnackbarHostState() }
     val navController = rememberNavController()
     val currentEntry by navController.currentBackStackEntryAsState()
+    var focusedExam by remember { mutableStateOf<String?>(null) }
     val tab = AppTab.entries.firstOrNull { it.route == currentEntry?.destination?.route }
+        ?.takeUnless { it == AppTab.EXAM && focusedExam == currentEntry?.id }
     val preferences = state.preferences
+    val progressModel: ProgressViewModel = viewModel(
+        key = "main-progress:${state.datasetVersion.orEmpty()}",
+        factory = remember(features, state.datasetVersion) {
+            viewModelFactory {
+                initializer {
+                    ProgressViewModel(features.studyProgressRepository, features.examRepository, features.questionRepository, state.datasetVersion)
+                }
+            }
+        },
+    )
     val density = LocalDensity.current
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val railTab = tab?.takeIf {
@@ -167,19 +192,28 @@ internal fun PrawkoApp(
                 exitTransition = { fadeOut(tween(180)) },
             ) {
                 composable(AppTab.DASHBOARD.route) {
-                    DashboardScreen(
+                    DashboardDestination(
+                        model = progressModel,
                         availability = state.questionAvailability,
-                        onExam = { navController.openMode(StudyMode.EXAM) },
-                        onStudy = { navController.openMode(StudyMode.STUDY) },
+                        onExam = { navController.openExam(it) },
+                        onStudy = { resume ->
+                            navController.selectTab(AppTab.STUDY)
+                            if (resume) navController.currentBackStackEntry?.savedStateHandle?.set(StudyCollectionRequest, ResumeStudy)
+                        },
+                        onCollection = { collection ->
+                            navController.selectTab(AppTab.STUDY)
+                            navController.currentBackStackEntry?.savedStateHandle?.set(StudyCollectionRequest, collection.name)
+                        },
                         onProgress = { navController.selectTab(AppTab.PROGRESS) },
+                        onSettings = { navController.selectTab(AppTab.SETTINGS) },
+                        onResult = { navController.openResult(it) },
                     )
                 }
-                composable(AppTab.MODES.route) {
-                    ModeSelectionScreen(
-                        onBack = { navController.selectTab(AppTab.DASHBOARD) },
-                        onStudy = { navController.openMode(StudyMode.STUDY) },
-                        onExam = { navController.openMode(StudyMode.EXAM) },
-                    )
+                composable("modes") {
+                    LaunchedEffect(Unit) {
+                        navController.popBackStack()
+                        navController.selectTab(AppTab.EXAM)
+                    }
                 }
                 composable(AppTab.SETTINGS.route) {
                     SettingsDestination(
@@ -196,35 +230,33 @@ internal fun PrawkoApp(
                 }
                 composable(AppTab.PROGRESS.route) {
                     ProgressScreen(
-                        studyProgressRepository = features.studyProgressRepository,
-                        examRepository = features.examRepository,
-                        questionRepository = features.questionRepository,
-                        datasetVersion = state.datasetVersion,
+                        model = progressModel,
                         isDemo = features.isDemo,
-                        onBack = { navController.popBackStack() },
-                        onAttemptClick = { navController.navigate("result/${Uri.encode(it)}") },
-                        onStudy = { navController.openMode(StudyMode.STUDY) },
+                        onBack = null,
+                        onAttemptClick = { navController.openResult(it) },
+                        onStudy = { navController.selectTab(AppTab.STUDY) },
                     )
                 }
                 composable(HistoryRoute) {
                     ProgressScreen(
-                        studyProgressRepository = features.studyProgressRepository,
-                        examRepository = features.examRepository,
-                        questionRepository = features.questionRepository,
-                        datasetVersion = state.datasetVersion,
+                        model = progressModel,
                         isDemo = features.isDemo,
                         onBack = { navController.popBackStack() },
-                        onAttemptClick = { navController.navigate("result/${Uri.encode(it)}") },
-                        onStudy = { navController.openMode(StudyMode.STUDY) },
+                        onAttemptClick = { navController.openResult(it) },
+                        onStudy = { navController.selectTab(AppTab.STUDY) },
                         showHistoryInitially = true,
                     )
                 }
-                composable(StudyMode.STUDY.route) {
+                composable(AppTab.STUDY.route) { entry ->
+                    val requested by entry.savedStateHandle.getStateFlow<String?>(StudyCollectionRequest, null).collectAsStateWithLifecycle()
                     StudyDestination(
                         datasetVersion = state.datasetVersion,
                         features = features,
                         onBack = { navController.popBackStack() },
-                        onStats = { navController.navigate(AppTab.PROGRESS.route) },
+                        onStats = { navController.selectTab(AppTab.PROGRESS) },
+                        requestedCollection = StudyCollection.entries.firstOrNull { it.name == requested },
+                        resumeStudy = requested == ResumeStudy,
+                        onCollectionHandled = { entry.savedStateHandle.set<String?>(StudyCollectionRequest, null) },
                     )
                 }
                 composable(
@@ -241,21 +273,28 @@ internal fun PrawkoApp(
                         features = features,
                         initialMistakeIds = List(ids.length(), ids::getString).toSet(),
                         onBack = { navController.popBackStack() },
-                        onStats = { navController.navigate(AppTab.PROGRESS.route) },
+                        onStats = { navController.selectTab(AppTab.PROGRESS) },
                     )
                 }
-                composable(StudyMode.EXAM.route) {
+                composable(AppTab.EXAM.route) { entry ->
+                    val requested by entry.savedStateHandle.getStateFlow<String?>(ExamModeRequest, null).collectAsStateWithLifecycle()
                     ExamScreen(
                         questionRepository = features.questionRepository,
                         examRepository = features.examRepository,
                         mediaRepository = features.mediaRepository,
                         isDemo = features.isDemo,
                         preferredMode = preferences.examMode,
+                        requestedMode = ExamMode.entries.firstOrNull { it.name == requested },
+                        onModeRequestHandled = { entry.savedStateHandle.set<String?>(ExamModeRequest, null) },
+                        onRunningChanged = { running ->
+                            if (running) focusedExam = entry.id
+                            else if (focusedExam == entry.id) focusedExam = null
+                        },
                         onModeSelected = onExamModeChange,
                         onBack = { navController.popBackStack() },
                         onResult = { id ->
                             navController.navigate("result/${Uri.encode(id)}") {
-                                popUpTo(StudyMode.EXAM.route) { inclusive = true }
+                                popUpTo(AppTab.EXAM.route) { inclusive = true }
                                 launchSingleTop = true
                             }
                         },
@@ -271,10 +310,17 @@ internal fun PrawkoApp(
                         questionRepository = features.questionRepository,
                         isDemo = features.isDemo,
                         onBack = { navController.popBackStack() },
+                        onNewExam = { navController.openExam(it) },
+                        onStudy = { navController.selectTab(AppTab.STUDY) },
                         onHistory = {
-                            navController.navigate(HistoryRoute) {
-                                popUpTo(AppTab.DASHBOARD.route)
-                                launchSingleTop = true
+                            val previous = navController.previousBackStackEntry?.destination?.route
+                            if (previous == HistoryRoute || previous == AppTab.PROGRESS.route) {
+                                navController.popBackStack()
+                            } else {
+                                navController.navigate(HistoryRoute) {
+                                    popUpTo(AppTab.DASHBOARD.route)
+                                    launchSingleTop = true
+                                }
                             }
                         },
                         onPracticeMistakes = { version, ids ->
@@ -343,17 +389,25 @@ private fun AppNavigationRail(selectedTab: AppTab, onSelect: (AppTab) -> Unit, m
 
 @Composable
 private fun AppNavigationBar(selectedTab: AppTab, onSelect: (AppTab) -> Unit) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        AppTab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = tab == selectedTab,
-                onClick = { onSelect(tab) },
-                icon = { PrawkoIcon(symbol = tab.icon) },
-                label = { Text(tab.label) },
-            )
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            val fontScale = LocalDensity.current.fontScale
+            AppTab.entries.forEach { tab ->
+                NavigationBarItem(
+                    selected = tab == selectedTab,
+                    onClick = { onSelect(tab) },
+                    modifier = if (fontScale > 1.3f && tab != selectedTab) Modifier.semantics {
+                        contentDescription = tab.label
+                    } else Modifier,
+                    icon = { PrawkoIcon(symbol = tab.icon, modifier = Modifier.size(22.dp)) },
+                    label = {
+                        Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    },
+                    alwaysShowLabel = fontScale <= 1.3f,
+                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
+                )
+            }
         }
     }
 }
@@ -362,11 +416,15 @@ private fun NavHostController.selectTab(tab: AppTab) {
     if (currentDestination?.route == tab.route) return
 
     navigate(tab.route) {
-        popUpTo(AppTab.DASHBOARD.route)
+        popUpTo(AppTab.DASHBOARD.route) { saveState = AppTab.entries.any { it.route == currentDestination?.route } }
+        restoreState = true
         launchSingleTop = true
     }
 }
 
-private fun NavHostController.openMode(mode: StudyMode) {
-    navigate(mode.route) { launchSingleTop = true }
+private fun NavHostController.openExam(mode: ExamMode) {
+    selectTab(AppTab.EXAM)
+    currentBackStackEntry?.savedStateHandle?.set(ExamModeRequest, mode.name)
 }
+
+private fun NavHostController.openResult(id: String) = navigate("result/${Uri.encode(id)}") { launchSingleTop = true }

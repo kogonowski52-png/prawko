@@ -2,6 +2,7 @@ package pl.prawko.app.ui.progress
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -38,7 +40,9 @@ internal data class StudyTotals(
     val mistakes: Int,
     val types: List<StudyTypeTotal>,
 ) {
+    val totalQuestions: Int = types.sumOf(StudyTypeTotal::total)
     val accuracyPercentage: Int? = if (attempts == 0L) null else (correct * 100 / attempts).toInt()
+    val completionPercentage: Int? = if (totalQuestions == 0) null else answeredQuestions * 100 / totalQuestions
 }
 
 internal data class StudyTypeTotal(val type: QuestionType, val answered: Int, val total: Int)
@@ -74,7 +78,7 @@ internal data class ReviewedAnswer(
 }
 
 internal data class ExamReview(val session: ExamSession, val answers: List<ReviewedAnswer>) {
-    val isScored = session.completion == ExamCompletion.COMPLETED || session.completion == ExamCompletion.TIME_EXPIRED
+    val isScored = session.isScoredAttempt()
     val correctCount = answers.count { it.chosen == it.correct }
     val incorrectCount = answers.count { it.chosen != null && it.chosen != it.correct }
     val noAnswerCount = answers.count { it.chosen == null }
@@ -82,6 +86,9 @@ internal data class ExamReview(val session: ExamSession, val answers: List<Revie
     val mistakes = answers.filter { it.chosen != it.correct }
     val reviewableMistakeIds = mistakes.mapNotNullTo(mutableSetOf()) { it.question?.id }
 }
+
+internal fun ExamSession.isScoredAttempt(): Boolean =
+    completion == ExamCompletion.COMPLETED || completion == ExamCompletion.TIME_EXPIRED
 
 internal fun examReview(session: ExamSession, questions: List<Question>): ExamReview {
     val byId = questions.associateBy(Question::id)
@@ -119,7 +126,7 @@ internal class ProgressViewModel(
                 questionRepository.observeQuestions(datasetVersion),
                 studyRepository.observeProgress(datasetVersion),
                 ::studyTotals,
-            )
+            ).flowOn(Dispatchers.Default)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressLoad.Loading)
 

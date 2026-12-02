@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -42,8 +44,13 @@ internal class RoomQuestionRepository(
             if (version != null) QuestionAvailability.AVAILABLE else QuestionAvailability.UNAVAILABLE
         }.distinctUntilChanged()
 
-    override fun observeQuestions(datasetVersion: String): Flow<List<Question>> =
-        dao.observeQuestions(datasetVersion, LicenseCategory.B.name, source)
+    override fun observeQuestions(datasetVersion: String): Flow<List<Question>> = flow {
+        val cached = catalogLock.withLock { lastCatalog?.takeIf { it.first == datasetVersion }?.second }
+        if (cached != null) {
+            emit(cached)
+            return@flow
+        }
+        emitAll(dao.observeQuestions(datasetVersion, LicenseCategory.B.name, source)
             .map { rows ->
                 if (rows.isEmpty()) return@map emptyList()
 
@@ -51,7 +58,8 @@ internal class RoomQuestionRepository(
                     lastCatalog?.takeIf { it.first == datasetVersion }?.second ?: readCatalog(datasetVersion, rows)
                         .also { lastCatalog = datasetVersion to it }
                 }
-            }.flowOn(Dispatchers.Default)
+            })
+    }.flowOn(Dispatchers.Default)
 
     // Dataset versions and their linked rows are immutable after atomic installation.
     private suspend fun readCatalog(version: String, rows: List<QuestionEntity>): List<Question> {

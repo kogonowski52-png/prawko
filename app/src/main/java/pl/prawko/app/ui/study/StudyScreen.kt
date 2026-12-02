@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,16 +45,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -69,14 +68,21 @@ import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.StudyProgressRepository
 import pl.prawko.app.domain.correctChoice
 import pl.prawko.app.ui.components.AnswerChoices
+import pl.prawko.app.ui.components.ActionTile
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.LabelPill
+import pl.prawko.app.ui.components.ProgressTrack
+import pl.prawko.app.ui.components.QuestionWorkspace
+import pl.prawko.app.ui.components.ScreenTitle
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.media.QuestionMediaContent
 import pl.prawko.app.ui.theme.PrawkoPalette
+import pl.prawko.app.ui.theme.PrawkoTheme
 
 @Composable
-fun StudyScreen(
+internal fun StudyScreen(
     questions: List<Question>,
     progressRepository: StudyProgressRepository,
     mediaRepository: MediaRepository,
@@ -85,9 +91,12 @@ fun StudyScreen(
     onStats: () -> Unit,
     modifier: Modifier = Modifier,
     initialMistakeIds: Set<String>? = null,
+    requestedCollection: StudyCollection? = null,
+    onCollectionHandled: () -> Unit = {},
+    resumeStudy: Boolean = false,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val content = Modifier.widthIn(max = 680.dp).fillMaxWidth()
+        val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
         if (questions.isEmpty()) {
             StudyMessage(
                 title = "Brak bazy pytań",
@@ -108,7 +117,10 @@ fun StudyScreen(
                 key = "study-${questions.first().datasetVersion}",
                 factory = factory,
             )
-            StudyContent(model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content)
+            StudyContent(
+                model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
+                requestedCollection, onCollectionHandled, resumeStudy,
+            )
         }
     }
 }
@@ -122,10 +134,41 @@ private fun StudyContent(
     onBack: () -> Unit,
     onStats: () -> Unit,
     modifier: Modifier,
+    requestedCollection: StudyCollection?,
+    onCollectionHandled: () -> Unit,
+    resumeStudy: Boolean,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
     var askToLeave by rememberSaveable { mutableStateOf(false) }
+    val selectRequested = {
+        requestedCollection?.let { model.updateFilters(state.filters.copy(collection = it, type = null, points = null)) }
+        onCollectionHandled()
+    }
+    LaunchedEffect(requestedCollection, series == null) {
+        if (requestedCollection != null && series == null) selectRequested()
+    }
+    LaunchedEffect(resumeStudy, state.progressReady, state.progressFailed) {
+        if (resumeStudy && state.progressReady && !state.progressFailed) {
+            model.resumeLearning()
+            onCollectionHandled()
+        }
+    }
+
+    if (requestedCollection != null && series != null) {
+        AlertDialog(
+            onDismissRequest = onCollectionHandled,
+            title = { Text("Otworzyć inny zestaw?") },
+            text = { Text("Bieżąca seria się zakończy. Sprawdzone odpowiedzi zostaną zapisane.") },
+            confirmButton = {
+                TextButton(enabled = !state.saving, onClick = {
+                    model.clearSeries()
+                    selectRequested()
+                }) { Text("Otwórz zestaw") }
+            },
+            dismissButton = { TextButton(onClick = onCollectionHandled) { Text("Zostań w serii") } },
+        )
+    }
 
     val closeSeries = {
         if (state.saving) {
@@ -211,6 +254,20 @@ private fun StudyContent(
     }
 }
 
+private enum class StudySet(
+    val title: String,
+    val icon: PrawkoSymbol,
+    val collection: StudyCollection,
+    val type: QuestionType? = null,
+) {
+    ALL("Wszystkie pytania", PrawkoSymbol.LAYERS, StudyCollection.ALL),
+    BASIC("Podstawowe", PrawkoSymbol.BOOK, StudyCollection.ALL, QuestionType.BASIC),
+    SPECIALIST("Specjalistyczne", PrawkoSymbol.EXAM, StudyCollection.ALL, QuestionType.SPECIALIST),
+    MISTAKES("Błędne odpowiedzi", PrawkoSymbol.REPLAY, StudyCollection.MISTAKES),
+    FAVORITES("Ulubione", PrawkoSymbol.STAR, StudyCollection.FAVORITES),
+    UNANSWERED("Nierozwiązane", PrawkoSymbol.TARGET, StudyCollection.UNANSWERED),
+}
+
 @Composable
 private fun StudySetup(
     pool: List<Question>,
@@ -224,105 +281,108 @@ private fun StudySetup(
     modifier: Modifier,
 ) {
     val filters = state.filters
-    val done = remember(pool, state.progress) { pool.count { (state.progress[it.id]?.attempts ?: 0) > 0 } }
-    val remaining = remember(pool, filters, state.progress) {
-        studyQuestionIndices(pool, state.progress, filters).size
+    val counts = remember(pool, state.progress) {
+        StudySet.entries.associateWith { set ->
+            studyQuestionIndices(pool, state.progress, StudyFilters(collection = set.collection, type = set.type)).size
+        }
     }
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        StudyHeader(
-            title = when {
-                reviewExam -> "Powtórka błędów"
-                isDemo -> "Nauka DEMO"
-                else -> "Nauka pytań"
-            },
-            onBack = onBack,
-        )
-        Surface(
-            color = PrawkoPalette.Hero,
-            contentColor = Color.White,
-            shape = MaterialTheme.shapes.extraLarge,
-        ) {
+    val remaining = remember(pool, filters, state.progress) { studyQuestionIndices(pool, state.progress, filters).size }
+    val done = pool.size - counts.getValue(StudySet.UNANSWERED)
+    val noMatches = when {
+        pool.isEmpty() -> "W tym katalogu nie ma pytań do powtórki."
+        filters.points != null || filters.type != null -> "Brak pytań spełniających wybrane filtry."
+        filters.collection == StudyCollection.MISTAKES -> "Tutaj pojawią się pytania, na które ostatnio udzielisz błędnej odpowiedzi."
+        filters.collection == StudyCollection.FAVORITES -> "Dotknij gwiazdki przy pytaniu, żeby je tu zapisać."
+        filters.collection == StudyCollection.UNANSWERED -> "Wszystkie pytania w tym zestawie mają już zapisaną odpowiedź."
+        else -> "Brak pytań spełniających wybrane filtry."
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val columns = when {
+            LocalDensity.current.fontScale > 1.45f || maxWidth < 338.dp -> 1
+            maxWidth >= 740.dp -> 3
+            else -> 2
+        }
+        Column(Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(15.dp),
             ) {
-                Text(
-                    text = "Przerobiono $done z ${pool.size} pytań",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                val progress = if (pool.isEmpty()) 0f else done.toFloat() / pool.size
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                    color = PrawkoPalette.Mint,
-                    trackColor = PrawkoPalette.HeroRaised,
-                )
-                TextButton(onClick = onStats, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
-                    Text("Zobacz statystyki", color = PrawkoPalette.Mint)
-                    PrawkoIcon(
-                        PrawkoSymbol.ARROW_RIGHT,
-                        Modifier.padding(start = 8.dp).size(18.dp),
-                        tint = PrawkoPalette.Mint,
+                val title = when {
+                    reviewExam -> "Powtórka błędów"
+                    isDemo -> "Nauka DEMO"
+                    else -> "Nauka pytań"
+                }
+                if (reviewExam) StudyHeader(title, onBack)
+                else ScreenTitle(title, description = "Kategoria B")
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Przerobiono $done z ${pool.size} pytań", style = MaterialTheme.typography.titleMedium)
+                        ProgressTrack(done.toFloat() / pool.size.coerceAtLeast(1), "$done z ${pool.size} pytań")
+                        TextButton(onClick = onStats, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Text("Zobacz statystyki", Modifier.padding(end = 8.dp))
+                            PrawkoIcon(PrawkoSymbol.ARROW_RIGHT, Modifier.size(16.dp))
+                        }
+                    }
+                }
+                PrawkoSectionLabel("Wybierz zestaw")
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    StudySet.entries.chunked(columns).forEach { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            group.forEach { set ->
+                                ActionTile(
+                                    title = set.title, icon = set.icon,
+                                    onClick = { onFilters(filters.copy(collection = set.collection, type = set.type)) },
+                                    modifier = Modifier.weight(1f),
+                                    detail = questionCount(counts.getValue(set)),
+                                    selected = set.collection == filters.collection && set.type == filters.type,
+                                    accent = set in listOf(StudySet.ALL, StudySet.MISTAKES, StudySet.UNANSWERED),
+                                )
+                            }
+                        }
+                    }
+                }
+                ContentCard {
+                    StudyFiltersGroup(
+                        label = "Typ pytania",
+                        values = listOf(null to "Wszystkie typy", QuestionType.BASIC to "Tylko podstawowe", QuestionType.SPECIALIST to "Tylko specjalistyczne"),
+                        selected = filters.type,
+                        onSelect = { onFilters(filters.copy(type = it)) },
+                    )
+                    StudyFiltersGroup(
+                        label = "Punktacja",
+                        values = listOf(null to "Każda", 1 to "1 pkt", 2 to "2 pkt", 3 to "3 pkt"),
+                        selected = filters.points,
+                        onSelect = { onFilters(filters.copy(points = it)) },
+                    )
+                    StudyFiltersGroup(
+                        label = "Kolejność",
+                        values = listOf(StudyOrder.SEQUENTIAL to "Po kolei", StudyOrder.RANDOM to "Losowo"),
+                        selected = filters.order,
+                        onSelect = { onFilters(filters.copy(order = it)) },
                     )
                 }
             }
-        }
-        StudyFiltersGroup(
-            label = "Zestaw",
-            values = listOf(
-                StudyCollection.ALL to "Wszystkie pytania",
-                StudyCollection.MISTAKES to "Błędy do powtórki",
-                StudyCollection.FAVORITES to "Ulubione",
-            ),
-            selected = filters.collection,
-            onSelect = { onFilters(filters.copy(collection = it)) },
-        )
-        StudyFiltersGroup(
-            label = "Typ pytania",
-            values = listOf(
-                null to "Wszystkie typy",
-                QuestionType.BASIC to "Podstawowe",
-                QuestionType.SPECIALIST to "Specjalistyczne",
-            ),
-            selected = filters.type,
-            onSelect = { onFilters(filters.copy(type = it)) },
-        )
-        StudyFiltersGroup(
-            label = "Punktacja",
-            values = listOf(null to "Każda", 1 to "1 pkt", 2 to "2 pkt", 3 to "3 pkt"),
-            selected = filters.points,
-            onSelect = { onFilters(filters.copy(points = it)) },
-        )
-        StudyFiltersGroup(
-            label = "Kolejność",
-            values = listOf(StudyOrder.SEQUENTIAL to "Po kolei", StudyOrder.RANDOM to "Losowo"),
-            selected = filters.order,
-            onSelect = { onFilters(filters.copy(order = it)) },
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (remaining == 0) {
-            Text(
-                if (pool.isEmpty()) "W tej wersji katalogu nie ma pytań do powtórki."
-                else "Brak pytań spełniających wybrane filtry.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (pool.isNotEmpty()) TextButton(onClick = { onFilters(StudyFilters()) }) {
-                Text("Wyczyść filtry")
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = questionCount(remaining),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                StudyAction("Rozpocznij naukę", onStart)
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (remaining > 0) {
+                            Text(
+                                questionCount(remaining), style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            StudyAction("Rozpocznij naukę", onStart)
+                        } else {
+                            Text(noMatches, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            if (pool.isNotEmpty()) TextButton(onClick = { onFilters(StudyFilters()) }) { Text("Wyczyść filtry") }
+                        }
+                    }
+                }
             }
         }
     }
@@ -365,7 +425,6 @@ private fun StudyQuestion(
     onFavorite: () -> Unit,
     modifier: Modifier,
 ) {
-    val scroll = rememberScrollState()
     val feedback = remember { BringIntoViewRequester() }
     val correct = question.answers.correctChoice
     val pickedCorrect = correct == series.selected
@@ -388,57 +447,44 @@ private fun StudyQuestion(
                 },
             )
             val answered = series.index + if (series.checked) 1 else 0
-            LinearProgressIndicator(
-                progress = { answered.toFloat() / series.questionIndices.size },
-                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).semantics {
-                    stateDescription = "Rozwiązano $answered z ${series.questionIndices.size} pytań w serii"
-                },
-                gapSize = 0.dp,
-                drawStopIndicator = {},
+            ProgressTrack(
+                fraction = answered.toFloat() / series.questionIndices.size,
+                description = "Rozwiązano $answered z ${series.questionIndices.size} pytań w serii",
             )
         }
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val type = if (question.type == QuestionType.BASIC) "Podstawowe" else "Specjalistyczne"
-                Text(
-                    "$type · ${question.points} pkt",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        QuestionWorkspace(
+            modifier = Modifier.weight(1f),
+            context = {
+                ContentCard {
+                    val type = if (question.type == QuestionType.BASIC) "Podstawowe" else "Specjalistyczne"
+                    LabelPill("$type · ${question.points} pkt")
+                    Text(question.prompt, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                }
+                QuestionMediaContent(question = question, repository = mediaRepository, controls = true)
+            },
+            answers = {
+                PrawkoSectionLabel(if (series.checked) "Sprawdzenie odpowiedzi" else "Wybierz odpowiedź")
+                AnswerChoices(
+                    answers = question.answers,
+                    selection = series.selected,
+                    enabled = series.attemptId == null,
+                    checked = series.checked,
+                    onSelect = onSelect,
                 )
-                Text(
-                    text = question.prompt,
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            QuestionMediaContent(question = question, repository = mediaRepository, controls = true)
-            AnswerChoices(
-                answers = question.answers,
-                selection = series.selected,
-                enabled = series.attemptId == null,
-                checked = series.checked,
-                onSelect = onSelect,
-            )
-            if (series.checked) {
-                StudyFeedback(
-                    correct = pickedCorrect,
-                    correctAnswer = correct.label,
-                    modifier = Modifier.bringIntoViewRequester(feedback),
-                )
-                LaunchedEffect(Unit) { feedback.bringIntoView() }
-            }
-            if (state.favoriteError == question.id) {
-                Text(
-                    "Nie udało się zmienić ulubionych. Spróbuj ponownie.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-        }
+                if (series.checked) {
+                    StudyFeedback(pickedCorrect, correct.label, Modifier.bringIntoViewRequester(feedback))
+                    LaunchedEffect(Unit) { feedback.bringIntoView() }
+                }
+                if (state.favoriteError == question.id) {
+                    Text(
+                        "Nie udało się zmienić ulubionych. Spróbuj ponownie.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            },
+        )
         Surface(
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(),
@@ -470,6 +516,16 @@ private fun StudyQuestion(
                     )
                 }
             }
+        }
+    }
+}
+
+@Preview(name = "Zestawy nauki", showBackground = true, widthDp = 393, heightDp = 850)
+@Composable
+private fun StudySetupPreview() {
+    PrawkoTheme(darkTheme = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            StudySetup(emptyList(), StudyState(StudyFilters(), null), true, false, {}, {}, {}, {}, Modifier.fillMaxSize())
         }
     }
 }

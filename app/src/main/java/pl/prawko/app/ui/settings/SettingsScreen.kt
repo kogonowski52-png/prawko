@@ -20,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,14 +33,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import pl.prawko.app.R
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.ui.components.ContentCard
+import pl.prawko.app.ui.components.IconTile
+import pl.prawko.app.ui.components.PrawkoMark
+import pl.prawko.app.ui.components.ScreenTitle
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
+import pl.prawko.app.ui.theme.PrawkoTheme
 
 internal data class OfflineSettingsSummary(val description: String? = null, val action: String? = null)
 
@@ -65,23 +70,23 @@ internal fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            Text(
-                text = "Ustawienia",
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            ScreenTitle("Ustawienia")
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    AppearanceSettings(appearance, onAppearanceChange, Modifier.weight(1f))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        AppearanceSettings(appearance, onAppearanceChange)
                         OfflineSettings(offlineMedia, onDownload)
-                        AboutSettings(appVersion, questionCount, onTestTools, onPrivacyPolicy)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CatalogSettings(questionCount)
+                        AboutSettings(appVersion, onTestTools, onPrivacyPolicy)
                     }
                 }
             } else {
                 AppearanceSettings(appearance, onAppearanceChange)
                 OfflineSettings(offlineMedia, onDownload)
-                AboutSettings(appVersion, questionCount, onTestTools, onPrivacyPolicy)
+                CatalogSettings(questionCount)
+                AboutSettings(appVersion, onTestTools, onPrivacyPolicy)
             }
         }
     }
@@ -90,7 +95,7 @@ internal fun SettingsScreen(
 @Composable
 private fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrawkoSectionLabel("Motyw aplikacji")
+        PrawkoSectionLabel("Wygląd")
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.selectableGroup().padding(4.dp)) {
                 AppearanceOption("Zgodny z systemem", PrawkoSymbol.DISPLAY, appearance == Appearance.SYSTEM) {
@@ -107,55 +112,88 @@ private fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) ->
 
 @Composable
 private fun OfflineSettings(offlineMedia: OfflineSettingsSummary, onDownload: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                if (offlineMedia.description == null) "Multimedia offline — gotowe" else "Multimedia offline",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            offlineMedia.description?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrawkoSectionLabel("Multimedia offline")
+        ContentCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IconTile(if (offlineMedia.description == null) PrawkoSymbol.CHECK else PrawkoSymbol.DOWNLOAD, accent = true)
+                Text(
+                    if (offlineMedia.description == null) "Multimedia offline — gotowe" else "Zdjęcia i filmy",
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
+            offlineMedia.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (offlineMedia.action != null) {
-                TextButton(onClick = onDownload, modifier = Modifier.align(Alignment.Start)) { Text(offlineMedia.action) }
+                TextButton(onClick = onDownload, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) {
+                    Text(offlineMedia.action, Modifier.weight(1f, fill = false).padding(end = 8.dp))
+                    PrawkoIcon(PrawkoSymbol.ARROW_RIGHT, Modifier.size(16.dp))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun AboutSettings(appVersion: String, questionCount: Int?, onTestTools: (() -> Unit)?, onPrivacyPolicy: (() -> Unit)?) {
+private fun CatalogSettings(questionCount: Int?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrawkoSectionLabel("Katalog pytań")
+        ContentCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IconTile(PrawkoSymbol.BOOK)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when (questionCount) {
+                            null -> "Kategoria B"
+                            0 -> "Kategoria B · brak pytań"
+                            else -> "Kategoria B · $questionCount pytań"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        when (questionCount) {
+                            null -> "Sprawdzam dostępność pytań…"
+                            0 -> "Brak aktywnego katalogu."
+                            else -> "Pytania dostępne na tym urządzeniu."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutSettings(appVersion: String, onTestTools: (() -> Unit)?, onPrivacyPolicy: (() -> Unit)?) {
     var versionTaps by remember { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrawkoSectionLabel("O aplikacji")
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(stringResource(R.string.about_name), style = MaterialTheme.typography.titleMedium)
-                Text("Niezależna aplikacja do nauki teorii na prawo jazdy.", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    when (questionCount) {
-                        null -> "Kategoria B"
-                        0 -> "Kategoria B · brak pytań"
-                        else -> "Kategoria B · $questionCount pytań"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                val versionModifier = if (onTestTools == null) Modifier else Modifier.clickable {
-                    versionTaps++
-                    if (versionTaps == 7) {
-                        versionTaps = 0
-                        onTestTools()
-                    }
+        ContentCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrawkoMark(Modifier.size(38.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.about_name), style = MaterialTheme.typography.titleMedium)
+                    Text("Niezależna aplikacja edukacyjna", style = MaterialTheme.typography.bodySmall)
                 }
-                Text(
-                    "Wersja $appVersion",
-                    modifier = versionModifier.fillMaxWidth().padding(vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (onPrivacyPolicy != null) {
-                    TextButton(onClick = onPrivacyPolicy) { Text("Polityka prywatności") }
+            }
+            val versionModifier = if (onTestTools == null) Modifier else Modifier.clickable {
+                versionTaps++
+                if (versionTaps == 7) {
+                    versionTaps = 0
+                    onTestTools()
+                }
+            }
+            Text(
+                "Wersja $appVersion",
+                modifier = versionModifier.fillMaxWidth().padding(vertical = 8.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onPrivacyPolicy != null) {
+                HorizontalDivider()
+                TextButton(onClick = onPrivacyPolicy, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) {
+                    PrawkoIcon(PrawkoSymbol.SHIELD, Modifier.size(17.dp))
+                    Text("Polityka prywatności", Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -183,8 +221,23 @@ private fun AppearanceOption(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PrawkoIcon(symbol = icon, modifier = Modifier.size(22.dp))
+        IconTile(icon, accent = selected)
         Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         RadioButton(selected = selected, onClick = null)
+    }
+}
+
+
+@Preview(name = "Ustawienia — tablet, ciemny", widthDp = 900, heightDp = 850, showBackground = true, uiMode = 0x20)
+@Composable
+private fun SettingsPreview() {
+    PrawkoTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SettingsScreen(
+                Appearance.DARK, {}, "1.1.0", null,
+                OfflineSettingsSummary("Zapisz zdjęcia i filmy do nauki bez internetu.", "Pobierz multimedia"), {},
+                onPrivacyPolicy = {},
+            )
+        }
     }
 }

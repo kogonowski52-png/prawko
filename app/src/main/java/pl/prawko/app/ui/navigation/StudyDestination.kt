@@ -31,6 +31,7 @@ import pl.prawko.app.domain.Question
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.study.StudyScreen
+import pl.prawko.app.ui.study.StudyCollection
 
 private sealed interface StudyCatalog {
     data object Loading : StudyCatalog
@@ -45,6 +46,9 @@ internal fun StudyDestination(
     onBack: () -> Unit,
     onStats: () -> Unit,
     initialMistakeIds: Set<String>? = null,
+    requestedCollection: StudyCollection? = null,
+    onCollectionHandled: () -> Unit = {},
+    resumeStudy: Boolean = false,
 ) {
     if (datasetVersion == null) {
         StudyMessage(
@@ -95,6 +99,9 @@ internal fun StudyDestination(
                     onBack = onBack,
                     onStats = onStats,
                     initialMistakeIds = initialMistakeIds,
+                    requestedCollection = requestedCollection,
+                    onCollectionHandled = onCollectionHandled,
+                    resumeStudy = resumeStudy,
                 )
             }
         }
