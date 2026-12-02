@@ -15,6 +15,7 @@ import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
+import pl.prawko.app.domain.study.StudyGoal
 
 data class PrawkoUiState(
     val preferences: UserPreferences? = null,
@@ -52,6 +53,8 @@ class PrawkoViewModel(
         savePreference { preferencesRepository.setAppearance(appearance) }
 
     fun setExamMode(mode: ExamMode) = savePreference { preferencesRepository.setExamMode(mode) }
+
+    fun setStudyGoal(goal: StudyGoal) = savePreference { preferencesRepository.setStudyGoal(goal) }
 
     fun clearError() {
         preferenceWriteFailed.value = false

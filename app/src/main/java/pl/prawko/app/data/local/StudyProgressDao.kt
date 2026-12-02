@@ -19,29 +19,25 @@ internal interface StudyProgressDao {
     @Query(
         """
         WITH touched AS (
-            SELECT questionId FROM study_answers WHERE datasetVersion = :datasetVersion
+            SELECT questionId FROM study_review_progress WHERE datasetVersion = :datasetVersion
             UNION
             SELECT questionId FROM study_favorites WHERE datasetVersion = :datasetVersion
         )
         SELECT
             touched.questionId,
-            COUNT(a.sequence) AS attempts,
-            SUM(CASE WHEN a.correct THEN 1 ELSE 0 END) AS correctAttempts,
-            (
-                SELECT latest.correct FROM study_answers AS latest
-                WHERE latest.datasetVersion = :datasetVersion AND latest.questionId = touched.questionId
-                ORDER BY latest.sequence DESC LIMIT 1
-            ) AS lastCorrect,
-            EXISTS (
-                SELECT 1 FROM study_favorites AS favorite
-                WHERE favorite.datasetVersion = :datasetVersion AND favorite.questionId = touched.questionId
-            ) AS isFavorite
+            COALESCE(p.attempts, 0) AS attempts,
+            COALESCE(p.correctAttempts, 0) AS correctAttempts,
+            (p.streak > 0) AS lastCorrect,
+            f.questionId IS NOT NULL AS isFavorite
         FROM touched
-        LEFT JOIN study_answers AS a ON a.datasetVersion = :datasetVersion AND a.questionId = touched.questionId
-        GROUP BY touched.questionId
+        LEFT JOIN study_review_progress p ON p.datasetVersion = :datasetVersion AND p.questionId = touched.questionId
+        LEFT JOIN study_favorites f ON f.datasetVersion = :datasetVersion AND f.questionId = touched.questionId
         """,
     )
     fun observeProgress(datasetVersion: String): Flow<List<StudyProgressRow>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM study_favorites WHERE datasetVersion = :datasetVersion AND questionId = :questionId)")
+    fun observeFavorite(datasetVersion: String, questionId: String): Flow<Boolean>
 
     @Query("SELECT * FROM study_answers WHERE attemptId = :attemptId")
     suspend fun recordedAnswer(attemptId: String): StudyAnswerEntity?

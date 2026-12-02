@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.prawko.app.domain.exam.ExamHistoryItem
 import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.domain.study.ReviewInsights
 import pl.prawko.app.ui.exam.title
 import pl.prawko.app.ui.components.ContentCard
 import pl.prawko.app.ui.components.IconTile
@@ -54,6 +55,8 @@ import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
+import pl.prawko.app.ui.learning.ReviewStatusCounts
+import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
@@ -67,6 +70,8 @@ internal fun ProgressScreen(
     onStudy: () -> Unit,
     modifier: Modifier = Modifier,
     showHistoryInitially: Boolean = false,
+    insights: ReviewInsights? = null,
+    onReadiness: (() -> Unit)? = null,
 ) {
     val study by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
@@ -156,6 +161,10 @@ internal fun ProgressScreen(
                     }
                 }
             }
+            if (!showHistory && insights != null) item("mastery") { ReviewStatusCounts(insights) }
+            if (!showHistory && onReadiness != null) item("readiness") {
+                ActionTile("Gotowość do egzaminu", PrawkoSymbol.TARGET, onReadiness, Modifier.fillMaxWidth(), accent = true)
+            }
         }
     }
 }
@@ -237,11 +246,11 @@ private fun StudyMetric(value: String, label: String, icon: PrawkoSymbol, modifi
 }
 
 @Composable
-private fun ResultsChart(attempts: List<ExamHistoryItem>) {
+internal fun ResultsChart(attempts: List<ExamHistoryItem>, title: String = "Wyniki ostatnich prób") {
     val colors = MaterialTheme.colorScheme
     val description = attempts.joinToString { attempt -> "${attempt.session.score} z ${ExamRules.MAX_SCORE}" }
     ContentCard {
-        PrawkoSectionLabel("Wyniki ostatnich prób")
+        PrawkoSectionLabel(title)
         Text("Od najstarszej do najnowszej · próg ${ExamRules.PASS_SCORE} pkt", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         Canvas(Modifier.fillMaxWidth().height(100.dp).semantics { contentDescription = "Wyniki punktowe: $description" }) {
             val width = size.width / attempts.size

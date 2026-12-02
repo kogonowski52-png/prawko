@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
                 PrawkoFeatures(
                     questionRepository = container.questionRepository,
                     studyProgressRepository = container.studyProgressRepository,
+                    studyReviewRepository = container.studyReviewRepository,
                     examRepository = container.examRepository,
                     mediaRepository = container.mediaRepository,
                     isDemo = BuildConfig.PRAWKO_DEMO,
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
                         onCompleteOnboarding = viewModel::completeOnboarding,
                         onAppearanceChange = viewModel::setAppearance,
                         onExamModeChange = viewModel::setExamMode,
+                        onStudyGoalChange = viewModel::setStudyGoal,
                         onErrorShown = viewModel::clearError,
                     )
                 }

@@ -37,6 +37,8 @@ import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.domain.exam.ExamHistoryItem
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.domain.study.ExamReadiness
+import pl.prawko.app.domain.study.StudyPlan
 import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.ContentCard
 import pl.prawko.app.ui.components.IconTile
@@ -48,6 +50,9 @@ import pl.prawko.app.ui.components.PrawkoMark
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.components.ScreenTitle
+import pl.prawko.app.ui.learning.ReadinessLink
+import pl.prawko.app.ui.learning.StudyPlanViewModel
+import pl.prawko.app.ui.learning.TodayStudyCard
 import pl.prawko.app.ui.progress.ProgressLoad
 import pl.prawko.app.ui.progress.ProgressViewModel
 import pl.prawko.app.ui.progress.StudyTotals
@@ -61,6 +66,11 @@ import pl.prawko.app.ui.theme.PrawkoTheme
 @Composable
 internal fun DashboardDestination(
     model: ProgressViewModel,
+    planModel: StudyPlanViewModel,
+    openingStudy: Boolean,
+    onToday: () -> Unit,
+    onPlan: () -> Unit,
+    onReadiness: () -> Unit,
     availability: QuestionAvailability,
     onExam: (ExamMode) -> Unit,
     onStudy: (resume: Boolean) -> Unit,
@@ -71,6 +81,8 @@ internal fun DashboardDestination(
 ) {
     val progress by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
+    val plan by planModel.plan.collectAsStateWithLifecycle()
+    val readiness by planModel.readiness.collectAsStateWithLifecycle()
     val attempts = (history as? ProgressLoad.Ready)?.data.orEmpty()
     val lastAttempt = remember(attempts) { attempts.firstOrNull { it.session.isScoredAttempt() } ?: attempts.firstOrNull() }
     val hasStarted = ((progress as? ProgressLoad.Ready)?.data?.answeredQuestions ?: 0) > 0
@@ -79,6 +91,12 @@ internal fun DashboardDestination(
         progress = progress, lastAttempt = lastAttempt,
         onCollection = onCollection, onSettings = onSettings, onResult = onResult,
         onReload = model::reloadStudy,
+        plan = (plan as? ProgressLoad.Ready)?.data,
+        readiness = readiness,
+        openingStudy = openingStudy,
+        onToday = onToday,
+        onPlan = onPlan,
+        onReadiness = onReadiness,
     )
 }
 
@@ -95,6 +113,12 @@ internal fun DashboardScreen(
     onSettings: () -> Unit = {},
     onResult: (String) -> Unit = {},
     onReload: () -> Unit = {},
+    plan: StudyPlan? = null,
+    readiness: ProgressLoad<ExamReadiness?>? = null,
+    openingStudy: Boolean = false,
+    onToday: () -> Unit = {},
+    onPlan: () -> Unit = {},
+    onReadiness: () -> Unit = {},
 ) {
     val totals = (progress as? ProgressLoad.Ready)?.data
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -111,16 +135,24 @@ internal fun DashboardScreen(
                 item("overview") {
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         Column(Modifier.weight(1.13f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            StudyOverview(progress, availability, onStudy, onReload)
-                            DashboardRecap(totals, lastAttempt, onProgress, onResult)
+                            if (plan != null) TodayStudyCard(plan, openingStudy, onToday, onPlan = onPlan)
+                            else StudyOverview(progress, availability, onStudy, onReload)
+                            DashboardRecap(totals, lastAttempt, onProgress, onResult, onStudy.takeIf { plan != null })
                         }
-                        QuickActions(totals, pairs = true, onExam, onCollection, Modifier.weight(1f))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            QuickActions(totals, pairs = true, onExam, onCollection)
+                            readiness?.let { ReadinessLink(it, onReadiness) }
+                        }
                     }
                 }
             } else {
-                item("study") { StudyOverview(progress, availability, onStudy, onReload) }
+                item("study") {
+                    if (plan != null) TodayStudyCard(plan, openingStudy, onToday, onPlan = onPlan)
+                    else StudyOverview(progress, availability, onStudy, onReload)
+                }
                 item("shortcuts") { QuickActions(totals, pairs, onExam, onCollection) }
-                item("recap") { DashboardRecap(totals, lastAttempt, onProgress, onResult) }
+                if (readiness != null) item("readiness") { ReadinessLink(readiness, onReadiness) }
+                item("recap") { DashboardRecap(totals, lastAttempt, onProgress, onResult, onStudy.takeIf { plan != null }) }
             }
         }
     }
@@ -253,7 +285,13 @@ private fun ShortcutRow(pairs: Boolean, first: @Composable (Modifier) -> Unit, s
 }
 
 @Composable
-private fun DashboardRecap(totals: StudyTotals?, lastAttempt: ExamHistoryItem?, onProgress: () -> Unit, onResult: (String) -> Unit) {
+private fun DashboardRecap(
+    totals: StudyTotals?,
+    lastAttempt: ExamHistoryItem?,
+    onProgress: () -> Unit,
+    onResult: (String) -> Unit,
+    onStudy: (() -> Unit)?,
+) {
     ContentCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(PrawkoSymbol.PROGRESS, accent = true)
@@ -264,6 +302,13 @@ private fun DashboardRecap(totals: StudyTotals?, lastAttempt: ExamHistoryItem?, 
                     accuracy?.let { "Skuteczność nauki · $it%" } ?: "Skuteczność pojawi się po pierwszej odpowiedzi.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        }
+        if (onStudy != null && totals != null && totals.totalQuestions > 0) {
+            Text("Przerobiono ${totals.answeredQuestions} z ${totals.totalQuestions} pytań", style = MaterialTheme.typography.bodyMedium)
+            ProgressTrack(totals.answeredQuestions.toFloat() / totals.totalQuestions, "Postęp w całym katalogu")
+            TextButton(onClick = onStudy, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                Text(if (totals.answeredQuestions > 0) "Kontynuuj naukę" else "Wybierz zestaw pytań")
             }
         }
         lastAttempt?.let { attempt ->

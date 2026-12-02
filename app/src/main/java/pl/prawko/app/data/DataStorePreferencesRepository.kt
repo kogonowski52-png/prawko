@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
@@ -16,6 +17,7 @@ import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
+import pl.prawko.app.domain.study.StudyGoal
 
 internal val Context.prawkoPreferences by preferencesDataStore(name = "prawko_preferences")
 
@@ -32,6 +34,7 @@ internal class DataStorePreferencesRepository(
                 appearance = Appearance.entries.firstOrNull { it.name == stored[AppearanceMode] }
                     ?: Appearance.SYSTEM,
                 examMode = ExamMode.entries.firstOrNull { it.name == stored[LastExamMode] } ?: ExamMode.WORD,
+                studyGoal = StudyGoal.entries.firstOrNull { it.questionCount == stored[StudyDailyGoal] } ?: StudyGoal.STANDARD,
             )
         }
 
@@ -47,7 +50,12 @@ internal class DataStorePreferencesRepository(
         dataStore.edit { stored -> stored[LastExamMode] = mode.name }
     }
 
+    override suspend fun setStudyGoal(goal: StudyGoal) {
+        dataStore.edit { stored -> stored[StudyDailyGoal] = goal.questionCount }
+    }
+
     private companion object {
+        val StudyDailyGoal = intPreferencesKey("study_daily_goal")
         val OnboardingCompleted = booleanPreferencesKey("onboarding_completed")
         val AppearanceMode = stringPreferencesKey("appearance")
         val LastExamMode = stringPreferencesKey("exam_mode")

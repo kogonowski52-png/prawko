@@ -13,14 +13,18 @@ import androidx.room.RoomDatabase
         QuestionMediaEntity::class,
         StudyAnswerEntity::class,
         StudyFavoriteEntity::class,
+        StudyReviewProgressEntity::class,
+        StudyReviewSessionEntity::class,
+        StudyReviewQuestionEntity::class,
         ExamAttemptEntity::class,
         ExamAttemptQuestionEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 internal abstract class PrawkoDatabase : RoomDatabase() {
     abstract fun questionDao(): QuestionDao
     abstract fun studyProgressDao(): StudyProgressDao
+    abstract fun studyReviewDao(): StudyReviewDao
     abstract fun examAttemptDao(): ExamAttemptDao
 }

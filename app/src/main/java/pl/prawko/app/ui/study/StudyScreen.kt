@@ -94,6 +94,7 @@ internal fun StudyScreen(
     requestedCollection: StudyCollection? = null,
     onCollectionHandled: () -> Unit = {},
     resumeStudy: Boolean = false,
+    onPlan: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
@@ -119,7 +120,7 @@ internal fun StudyScreen(
             )
             StudyContent(
                 model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
-                requestedCollection, onCollectionHandled, resumeStudy,
+                requestedCollection, onCollectionHandled, resumeStudy, onPlan,
             )
         }
     }
@@ -137,6 +138,7 @@ private fun StudyContent(
     requestedCollection: StudyCollection?,
     onCollectionHandled: () -> Unit,
     resumeStudy: Boolean,
+    onPlan: (() -> Unit)?,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
@@ -207,8 +209,18 @@ private fun StudyContent(
             key(question.id, series.index) {
                 StudyQuestion(
                     question = question,
-                    series = series,
-                    state = state,
+                    state = StudyQuestionState(
+                        index = series.index,
+                        total = series.questionIndices.size,
+                        selection = series.selected,
+                        checked = series.checked,
+                        selectionLocked = series.attemptId != null,
+                        saving = state.saving,
+                        answerSaveFailed = state.answerSaveFailed,
+                        favorite = state.progress[question.id]?.isFavorite == true,
+                        favoriteEnabled = state.progressReady && question.id !in state.favoriteChanges,
+                        favoriteError = state.favoriteError == question.id,
+                    ),
                     mediaRepository = mediaRepository,
                     onBack = closeSeries,
                     onSelect = model::select,
@@ -250,6 +262,7 @@ private fun StudyContent(
             onBack = onBack,
             onStats = onStats,
             modifier = modifier,
+            onPlan = onPlan,
         )
     }
 }
@@ -279,6 +292,7 @@ private fun StudySetup(
     onBack: () -> Unit,
     onStats: () -> Unit,
     modifier: Modifier,
+    onPlan: (() -> Unit)? = null,
 ) {
     val filters = state.filters
     val counts = remember(pool, state.progress) {
@@ -327,6 +341,12 @@ private fun StudySetup(
                             PrawkoIcon(PrawkoSymbol.ARROW_RIGHT, Modifier.size(16.dp))
                         }
                     }
+                }
+                if (onPlan != null) {
+                    ActionTile(
+                        "Inteligentne powtórki", PrawkoSymbol.REPLAY, onPlan, Modifier.fillMaxWidth(),
+                        "Plan na 7 dni z nowymi pytaniami i utrwalaniem materiału.", accent = true,
+                    )
                 }
                 PrawkoSectionLabel("Wybierz zestaw")
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -412,11 +432,23 @@ private fun <T> StudyFiltersGroup(label: String, values: List<Pair<T, String>>, 
     }
 }
 
+internal data class StudyQuestionState(
+    val index: Int,
+    val total: Int,
+    val selection: AnswerChoice?,
+    val checked: Boolean,
+    val selectionLocked: Boolean,
+    val saving: Boolean,
+    val answerSaveFailed: Boolean,
+    val favorite: Boolean,
+    val favoriteEnabled: Boolean,
+    val favoriteError: Boolean,
+)
+
 @Composable
-private fun StudyQuestion(
+internal fun StudyQuestion(
     question: Question,
-    series: StudySeries,
-    state: StudyState,
+    state: StudyQuestionState,
     mediaRepository: MediaRepository,
     onBack: () -> Unit,
     onSelect: (AnswerChoice) -> Unit,
@@ -424,10 +456,11 @@ private fun StudyQuestion(
     onNext: () -> Unit,
     onFavorite: () -> Unit,
     modifier: Modifier,
+    reviewLabel: String? = null,
 ) {
     val feedback = remember { BringIntoViewRequester() }
     val correct = question.answers.correctChoice
-    val pickedCorrect = correct == series.selected
+    val pickedCorrect = correct == state.selection
 
     Column(modifier.fillMaxSize()) {
         Column(
@@ -435,21 +468,21 @@ private fun StudyQuestion(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StudyHeader(
-                title = "Pytanie ${series.index + 1} z ${series.questionIndices.size}",
+                title = "Pytanie ${state.index + 1} z ${state.total}",
                 onBack = onBack,
                 backEnabled = !state.saving,
                 trailing = {
                     FavoriteQuestionButton(
-                        checked = state.progress[question.id]?.isFavorite == true,
-                        enabled = state.progressReady && question.id !in state.favoriteChanges,
+                        checked = state.favorite,
+                        enabled = state.favoriteEnabled,
                         onToggle = onFavorite,
                     )
                 },
             )
-            val answered = series.index + if (series.checked) 1 else 0
+            val answered = state.index + if (state.checked) 1 else 0
             ProgressTrack(
-                fraction = answered.toFloat() / series.questionIndices.size,
-                description = "Rozwiązano $answered z ${series.questionIndices.size} pytań w serii",
+                fraction = answered.toFloat() / state.total,
+                description = "Rozwiązano $answered z ${state.total} pytań w serii",
             )
         }
         QuestionWorkspace(
@@ -458,24 +491,27 @@ private fun StudyQuestion(
                 ContentCard {
                     val type = if (question.type == QuestionType.BASIC) "Podstawowe" else "Specjalistyczne"
                     LabelPill("$type · ${question.points} pkt")
+                    reviewLabel?.let { label ->
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
                     Text(question.prompt, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 QuestionMediaContent(question = question, repository = mediaRepository, controls = true)
             },
             answers = {
-                PrawkoSectionLabel(if (series.checked) "Sprawdzenie odpowiedzi" else "Wybierz odpowiedź")
+                PrawkoSectionLabel(if (state.checked) "Sprawdzenie odpowiedzi" else "Wybierz odpowiedź")
                 AnswerChoices(
                     answers = question.answers,
-                    selection = series.selected,
-                    enabled = series.attemptId == null,
-                    checked = series.checked,
+                    selection = state.selection,
+                    enabled = !state.selectionLocked,
+                    checked = state.checked,
                     onSelect = onSelect,
                 )
-                if (series.checked) {
+                if (state.checked) {
                     StudyFeedback(pickedCorrect, correct.label, Modifier.bringIntoViewRequester(feedback))
                     LaunchedEffect(Unit) { feedback.bringIntoView() }
                 }
-                if (state.favoriteError == question.id) {
+                if (state.favoriteError) {
                     Text(
                         "Nie udało się zmienić ulubionych. Spróbuj ponownie.",
                         color = MaterialTheme.colorScheme.error,
@@ -497,22 +533,24 @@ private fun StudyQuestion(
                 ) {
                     if (state.answerSaveFailed) {
                         Text(
-                            "Nie zapisano odpowiedzi. Spróbuj ponownie.",
+                            if (state.checked) "Nie udało się przejść dalej. Spróbuj ponownie."
+                            else "Nie zapisano odpowiedzi. Spróbuj ponownie.",
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
                     val label = when {
                         state.saving -> "Zapisywanie odpowiedzi…"
-                        state.answerSaveFailed -> "Zapisz odpowiedź ponownie"
-                        !series.checked -> "Sprawdź odpowiedź"
-                        series.index == series.questionIndices.lastIndex -> "Zakończ serię"
+                        state.answerSaveFailed && state.checked -> "Przejdź dalej ponownie"
+                        state.answerSaveFailed && state.selection != null -> "Zapisz odpowiedź ponownie"
+                        !state.checked -> "Sprawdź odpowiedź"
+                        state.index == state.total - 1 -> "Zakończ serię"
                         else -> "Następne pytanie"
                     }
                     StudyAction(
                         label = label,
-                        onClick = if (series.checked) onNext else onCheck,
-                        enabled = series.selected != null && !state.saving,
+                        onClick = if (state.checked) onNext else onCheck,
+                        enabled = state.selection != null && !state.saving,
                     )
                 }
             }
@@ -622,7 +660,7 @@ private fun StudyComplete(
 }
 
 @Composable
-private fun StudyHeader(
+internal fun StudyHeader(
     title: String,
     onBack: () -> Unit,
     backEnabled: Boolean = true,
@@ -686,7 +724,7 @@ private fun StudyAction(label: String, onClick: () -> Unit, enabled: Boolean = t
     }
 }
 
-private fun questionCount(count: Int): String = when {
+internal fun questionCount(count: Int): String = when {
     count == 1 -> "1 pytanie"
     count % 10 in 2..4 && count % 100 !in 12..14 -> "$count pytania"
     else -> "$count pytań"

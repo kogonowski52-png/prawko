@@ -49,6 +49,7 @@ internal fun StudyDestination(
     requestedCollection: StudyCollection? = null,
     onCollectionHandled: () -> Unit = {},
     resumeStudy: Boolean = false,
+    onPlan: (() -> Unit)? = null,
 ) {
     if (datasetVersion == null) {
         StudyMessage(
@@ -102,6 +103,7 @@ internal fun StudyDestination(
                     requestedCollection = requestedCollection,
                     onCollectionHandled = onCollectionHandled,
                     resumeStudy = resumeStudy,
+                    onPlan = onPlan,
                 )
             }
         }

@@ -24,9 +24,11 @@ import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.MIGRATION_4_5
+import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
+import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
@@ -40,6 +42,11 @@ import pl.prawko.app.domain.exam.ExamEngine
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamQuestion
 import pl.prawko.app.domain.exam.ExamSession
+import pl.prawko.app.domain.study.DayMillis
+import pl.prawko.app.domain.study.ReviewKind
+import pl.prawko.app.domain.study.ReviewStatus
+import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.studyDay
 
 @RunWith(AndroidJUnit4::class)
 class RoomProgressRepositoryTest {
@@ -251,9 +258,122 @@ class RoomProgressRepositoryTest {
         }
     }
 
+    @Test
+    fun smartSessionPersistsSelectionAndFeedbackAcrossReopeningAndDaysWithoutAffectingWord() = runBlocking {
+        val name = "zdajko-review-${UUID.randomUUID()}.db"
+        val firstMoment = 1_800_000_000_000L
+        var now = firstMoment
+        val question = demoQuestion()
+        val version = question.datasetVersion
+        val word = demoSession("DEMO-separate-word")
+
+        try {
+            val id = openDatabase(name).useDatabase { database ->
+                assertTrue(RoomExamRepository(database).start(word))
+                val reviews = RoomStudyReviewRepository(database, RoomStudyProgressRepository(database)) { now }
+                val sessions = listOf(
+                    async { reviews.openToday(listOf(question), StudyGoal.LIGHT) },
+                    async { reviews.openToday(listOf(question), StudyGoal.INTENSIVE) },
+                ).awaitAll()
+                val original = requireNotNull(sessions.first())
+                assertEquals(original, sessions.last())
+                val first = requireNotNull(reviews.observeSession(version, original).first()?.current)
+                assertEquals(ReviewKind.NEW, first.kind)
+                reviews.select(original, first.position, question, AnswerChoice.NO)
+                original
+            }
+            now += 2 * DayMillis
+            openDatabase(name).useDatabase { database ->
+                val progress = RoomStudyProgressRepository(database)
+                val reviews = RoomStudyReviewRepository(database, progress) { now }
+                val restored = requireNotNull(reviews.observeSession(version, id).first()?.current)
+                assertEquals(AnswerChoice.NO, restored.selection)
+                assertNull(restored.correct)
+                reviews.check(id, restored.position, question)
+                reviews.check(id, restored.position, question)
+                assertEquals(1, progress.observeProgress(version).first().getValue(question.id).attempts)
+                val plan = reviews.observePlan(version, studyDay(now)).first()
+                assertEquals(studyDay(firstMoment), plan.start)
+                assertEquals(1, plan.sessions.single().solved)
+                assertFalse(plan.sessions.single().completed)
+                assertEquals(word, RoomExamRepository(database).activeSession.first())
+            }
+            openDatabase(name).useDatabase { database ->
+                val reviews = RoomStudyReviewRepository(database, RoomStudyProgressRepository(database)) { now }
+                val saved = requireNotNull(reviews.observeSession(version, id).first())
+                assertEquals(false, saved.current?.correct)
+                assertEquals(1, saved.summary.repeatAgain)
+                assertEquals(ReviewStatus.DUE, reviews.observeReviews(version).first().getValue(question.id).status(studyDay(now)))
+                reviews.advance(id, saved.summary.position)
+                assertTrue(requireNotNull(reviews.observeSession(version, id).first()).summary.completed)
+                val today = requireNotNull(reviews.openToday(listOf(question), StudyGoal.STANDARD))
+                assertTrue(id != today)
+                assertEquals(ReviewKind.MISTAKE, reviews.observeSession(version, today).first()?.current?.kind)
+                assertEquals(word, RoomExamRepository(database).activeSession.first())
+
+                now = firstMoment
+                assertEquals(id, reviews.openToday(listOf(question), StudyGoal.INTENSIVE))
+                assertNull(reviews.observeSession("DEMO-another-catalog", today).first())
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migrationFromFiveReplaysReviewStateAndPreservesOriginalHistory() = runBlocking {
+        val name = "zdajko-migration-v5-${UUID.randomUUID()}.db"
+        val version = "DEMO-from-v2"
+        val questionId = "DEMO-existing"
+        val begin = 1_800_000_000_000L
+
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 5) { db ->
+                    db.execSQL("INSERT INTO active_question_datasets VALUES ('B', '$version')")
+                    db.execSQL("INSERT INTO study_favorites VALUES ('$version', '$questionId')")
+                    for (i in 0..5) {
+                        val correct = if (i < 2) 0 else 1
+                        val choice = if (correct == 0) "NO" else "YES"
+                        db.execSQL(
+                            "INSERT INTO study_answers (attemptId, datasetVersion, questionId, choice, correct, answeredAtEpochMs) VALUES (?, ?, ?, ?, ?, ?)",
+                            arrayOf<Any>("DEMO-legacy-$i", version, questionId, choice, correct, begin + i * DayMillis),
+                        )
+                    }
+                    db.execSQL(
+                        """INSERT INTO exam_attempts (id, datasetVersion, category, bootId, startedAtElapsedMs, startedAtEpochMs,
+                           questionStartedAtElapsedMs, completion, completedAtEpochMs, mode)
+                           VALUES ('DEMO-word', '$version', 'B', 'DEMO-boot', 0, 100000, 20000, 'COMPLETED', 120000, 'WORD')""",
+                    )
+                    db.execSQL(
+                        """INSERT INTO exam_attempt_questions (attemptId, position, questionId, type, points, correctChoice, isAnswered, answerChoice)
+                           VALUES ('DEMO-word', 0, '$questionId', 'BASIC', 1, 'YES', 1, 'YES')""",
+                    )
+                }
+            }
+            openDatabase(name).useDatabase { database ->
+                val progress = RoomStudyProgressRepository(database)
+                val work = progress.observeProgress(version).first().getValue(questionId)
+                assertEquals(StudyQuestionProgress(6, 4, true, true), work)
+                val reviews = RoomStudyReviewRepository(database, progress) { begin }
+                val review = reviews.observeReviews(version).first().getValue(questionId)
+                assertEquals(4, review.streak)
+                assertEquals(2, review.errors)
+                assertEquals(studyDay(begin + 5 * DayMillis) + 14, review.dueDay)
+                assertEquals(ReviewStatus.MASTERED, review.status(studyDay(begin + 5 * DayMillis)))
+                assertEquals(begin, database.studyProgressDao().recordedAnswer("DEMO-legacy-0")?.answeredAtEpochMs)
+                assertEquals(AnswerChoice.NO, database.studyProgressDao().recordedAnswer("DEMO-legacy-1")?.choice)
+                assertEquals(version, database.questionDao().observeActiveVersion("B", DatasetSource.DEMO).first())
+                assertEquals(1, RoomExamRepository(database).observeResults().first().single().session.score)
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
     private fun openDatabase(name: String) =
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
     private inline fun <T> PrawkoDatabase.useDatabase(block: (PrawkoDatabase) -> T): T =

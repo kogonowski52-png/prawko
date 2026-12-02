@@ -35,6 +35,7 @@ import pl.prawko.app.data.createCatalogPreview
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
+import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.domain.StudyQuestionProgress
@@ -76,6 +77,7 @@ class LocalCatalogNavigationTest {
                 val features = PrawkoFeatures(
                     questionRepository = preview.questions,
                     studyProgressRepository = progress,
+                    studyReviewRepository = RoomStudyReviewRepository(database, progress),
                     examRepository = RoomExamRepository(database),
                     mediaRepository = LocalMediaRepository(context),
                     isDemo = false,

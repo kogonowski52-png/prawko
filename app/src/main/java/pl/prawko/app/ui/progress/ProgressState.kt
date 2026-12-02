@@ -162,7 +162,7 @@ internal class ExamResultViewModel(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private fun <T> Flow<Int>.loadProgress(source: () -> Flow<T>): Flow<ProgressLoad<T>> = flatMapLatest {
+internal fun <T> Flow<Int>.loadProgress(source: () -> Flow<T>): Flow<ProgressLoad<T>> = flatMapLatest {
     source()
         .map<T, ProgressLoad<T>> { ProgressLoad.Ready(it) }
         .onStart { emit(ProgressLoad.Loading) }

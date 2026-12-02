@@ -15,13 +15,14 @@ import pl.prawko.app.data.local.MIGRATION_1_2
 import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.MIGRATION_4_5
+import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.RoomExamRepository
+import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.media.MediaFolderImport
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.domain.QuestionRepository
-import pl.prawko.app.domain.StudyProgressRepository
 import pl.prawko.app.domain.exam.ExamRepository
 
 class AppContainer(context: Context) {
@@ -29,7 +30,7 @@ class AppContainer(context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database by lazy {
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, "prawko.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
     private val catalogInitialization by lazy {
@@ -52,7 +53,8 @@ class AppContainer(context: Context) {
         })
     }
 
-    val studyProgressRepository: StudyProgressRepository by lazy { RoomStudyProgressRepository(database) }
+    internal val studyProgressRepository by lazy { RoomStudyProgressRepository(database) }
+    internal val studyReviewRepository by lazy { RoomStudyReviewRepository(database, studyProgressRepository) }
     val examRepository: ExamRepository by lazy { RoomExamRepository(database) }
     internal val mediaRepository by lazy { createMediaRepository(appContext) }
     internal val mediaFolderImport by lazy { MediaFolderImport(appContext, mediaRepository) }

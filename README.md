@@ -27,6 +27,8 @@ Wersja sklepowa **Zdajko** używa pakietu `pl.prawko.app`. Pierwszy podpisany AA
 
 ## Nauka i egzamin
 
+Zdajko 1.2 dobiera powtórki na podstawie odpowiedzi, zapisuje plan nauki i pokazuje wskaźnik przygotowania. [Plan, terminy i podglądy Zdajko 1.2](docs/zdajko-1.2-nauka.md)
+
 Zdajko 1.1 ma pięć zakładek i osobny widok na szerokim ekranie. Start pokazuje zapisany postęp i skróty do trybów. [Porównanie ekranów i podglądy Compose](docs/zdajko-1.1-redesign.md)
 
 Nauka kategorii B oferuje kolejność losową lub według identyfikatorów, filtry typu i punktacji oraz serie z ulubionych pytań lub ostatnich błędów. Po sprawdzeniu odpowiedzi użytkownik widzi poprawny wybór, a Room zapisuje postęp dla wersji katalogu.

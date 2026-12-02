@@ -10,6 +10,8 @@ import pl.prawko.app.domain.StudyProgressRepository
 import pl.prawko.app.domain.StudyQuestionProgress
 import pl.prawko.app.domain.choices
 import pl.prawko.app.domain.correctChoice
+import pl.prawko.app.domain.study.ReviewProgress
+import pl.prawko.app.domain.study.studyDay
 
 internal class RoomStudyProgressRepository(private val database: PrawkoDatabase) : StudyProgressRepository {
     private val dao = database.studyProgressDao()
@@ -29,24 +31,40 @@ internal class RoomStudyProgressRepository(private val database: PrawkoDatabase)
             .distinctUntilChanged()
 
     override suspend fun recordAnswer(question: Question, choice: AnswerChoice, attemptId: String) {
-        require(attemptId.isNotBlank() && choice in question.answers.choices)
         database.withTransaction {
-            val existing = dao.recordedAnswer(attemptId)
-            if (existing != null) {
-                check(existing.datasetVersion == question.datasetVersion && existing.questionId == question.id)
-                check(existing.choice == choice)
-                return@withTransaction
-            }
-            dao.recordAnswer(
-                StudyAnswerEntity(
-                    attemptId = attemptId,
-                    datasetVersion = question.datasetVersion,
-                    questionId = question.id,
-                    choice = choice,
-                    correct = question.answers.correctChoice == choice,
-                    answeredAtEpochMs = System.currentTimeMillis(),
-                ),
-            )
+            saveAnswer(question, choice, attemptId, System.currentTimeMillis())
+        }
+    }
+
+    /** Called within the transaction that also commits the session answer, when there is one. */
+    internal suspend fun saveAnswer(
+        question: Question,
+        choice: AnswerChoice,
+        attemptId: String,
+        answeredAt: Long,
+    ): ReviewProgress {
+        require(attemptId.isNotBlank() && choice in question.answers.choices)
+        val reviewDao = database.studyReviewDao()
+        val previous = reviewDao.progress(question.datasetVersion, question.id)?.toProgress() ?: ReviewProgress()
+        val existing = dao.recordedAnswer(attemptId)
+        if (existing != null) {
+            check(existing.datasetVersion == question.datasetVersion && existing.questionId == question.id)
+            check(existing.choice == choice)
+            return previous
+        }
+        val correct = question.answers.correctChoice == choice
+        dao.recordAnswer(
+            StudyAnswerEntity(
+                attemptId = attemptId,
+                datasetVersion = question.datasetVersion,
+                questionId = question.id,
+                choice = choice,
+                correct = correct,
+                answeredAtEpochMs = answeredAt,
+            ),
+        )
+        return previous.answer(correct, studyDay(answeredAt)).also {
+            reviewDao.saveProgress(it.toEntity(question.datasetVersion, question.id))
         }
     }
 

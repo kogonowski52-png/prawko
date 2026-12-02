@@ -14,13 +14,14 @@ import org.junit.rules.TemporaryFolder
 import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
+import pl.prawko.app.domain.study.StudyGoal
 
 class DataStorePreferencesRepositoryTest {
     @get:Rule
     val folder = TemporaryFolder()
 
     @Test
-    fun onboardingAppearanceAndLastExamModeSurviveReopeningPreferences() = runTest {
+    fun onboardingAppearanceExamModeAndDailyGoalSurviveReopeningPreferences() = runTest {
         val file = File(folder.root, "prawko.preferences_pb")
         val firstStoreJob = Job()
         val firstStore = PreferenceDataStoreFactory.create(
@@ -34,6 +35,7 @@ class DataStorePreferencesRepositoryTest {
             repository.completeOnboarding()
             repository.setAppearance(Appearance.DARK)
             repository.setExamMode(ExamMode.QUICK)
+            repository.setStudyGoal(StudyGoal.INTENSIVE)
         } finally {
             firstStoreJob.cancelAndJoin()
         }
@@ -44,7 +46,7 @@ class DataStorePreferencesRepositoryTest {
         )
         val reopenedRepository = DataStorePreferencesRepository(reopenedStore)
         assertEquals(
-            UserPreferences(onboardingCompleted = true, appearance = Appearance.DARK, examMode = ExamMode.QUICK),
+            UserPreferences(onboardingCompleted = true, appearance = Appearance.DARK, examMode = ExamMode.QUICK, studyGoal = StudyGoal.INTENSIVE),
             reopenedRepository.preferences.first(),
         )
     }

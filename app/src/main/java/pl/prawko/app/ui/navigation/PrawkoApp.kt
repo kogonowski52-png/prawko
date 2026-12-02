@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import pl.prawko.app.BuildConfig
 import pl.prawko.app.data.media.MediaFolderImport
@@ -61,6 +64,8 @@ import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.StudyProgressRepository
+import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.StudyReviewRepository
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.ui.PrawkoUiState
@@ -71,6 +76,12 @@ import pl.prawko.app.ui.dashboard.DashboardDestination
 import pl.prawko.app.ui.exam.ExamScreen
 import pl.prawko.app.ui.onboarding.OnboardingScreen
 import pl.prawko.app.ui.progress.ExamResultScreen
+import pl.prawko.app.ui.learning.ExamReadinessScreen
+import pl.prawko.app.ui.learning.ReviewSessionScreen
+import pl.prawko.app.ui.learning.ReviewSessionViewModel
+import pl.prawko.app.ui.learning.StudyPlanScreen
+import pl.prawko.app.ui.learning.StudyPlanViewModel
+import pl.prawko.app.ui.progress.ProgressLoad
 import pl.prawko.app.ui.progress.ProgressScreen
 import pl.prawko.app.ui.progress.ProgressViewModel
 import pl.prawko.app.ui.settings.MediaPackScreen
@@ -82,6 +93,7 @@ import pl.prawko.app.ui.study.StudyCollection
 internal class PrawkoFeatures(
     val questionRepository: QuestionRepository,
     val studyProgressRepository: StudyProgressRepository,
+    val studyReviewRepository: StudyReviewRepository,
     val examRepository: ExamRepository,
     val mediaRepository: MediaRepository,
     val isDemo: Boolean,
@@ -91,6 +103,9 @@ internal class PrawkoFeatures(
     val mediaDownloader: MediaDownloader? = null,
 )
 
+private const val PlanRoute = "study/plan"
+private const val ReadinessRoute = "progress/readiness"
+private const val SmartSessionRoute = "study/session/{sessionId}"
 private const val ReviewRoute = "study/review/{version}?ids={ids}"
 private const val ResultRoute = "result/{attemptId}"
 private const val HistoryRoute = "history"
@@ -120,6 +135,7 @@ internal fun PrawkoApp(
     onErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
     onExamModeChange: (ExamMode) -> Unit = {},
+    onStudyGoalChange: (StudyGoal) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val navController = rememberNavController()
@@ -138,6 +154,48 @@ internal fun PrawkoApp(
             }
         },
     )
+    val studyGoal = preferences?.studyGoal ?: StudyGoal.STANDARD
+    val planModel: StudyPlanViewModel = viewModel(
+        key = "study-plan:${state.datasetVersion.orEmpty()}",
+        factory = remember(features, state.datasetVersion, progressModel) {
+            viewModelFactory {
+                initializer {
+                    StudyPlanViewModel(
+                        state.datasetVersion, features.questionRepository, features.studyReviewRepository, progressModel, studyGoal,
+                    )
+                }
+            }
+        },
+    )
+    LaunchedEffect(planModel, studyGoal) { planModel.setGoal(studyGoal) }
+    val screenScope = rememberCoroutineScope()
+    var openingStudy by remember(planModel) { mutableStateOf(false) }
+    val openPlan: () -> Unit = { navController.navigate(PlanRoute) { launchSingleTop = true } }
+    val openReadiness: () -> Unit = { navController.navigate(ReadinessRoute) { launchSingleTop = true } }
+    val openSession: (String) -> Unit = { id ->
+        navController.navigate("study/session/${Uri.encode(id)}") { launchSingleTop = true }
+    }
+    val openToday: () -> Unit = {
+        if (!openingStudy) {
+            openingStudy = true
+            val source = navController.currentBackStackEntry?.id
+            screenScope.launch {
+                try {
+                    val session = planModel.openToday(studyGoal)
+                    if (source == navController.currentBackStackEntry?.id) {
+                        if (session != null) openSession(session)
+                        else snackbar.showSnackbar("Nie ma teraz pytań do zaplanowania.")
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    snackbar.showSnackbar("Nie udało się otworzyć sesji. Spróbuj ponownie.")
+                } finally {
+                    openingStudy = false
+                }
+            }
+        }
+    }
     val density = LocalDensity.current
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val railTab = tab?.takeIf {
@@ -194,6 +252,11 @@ internal fun PrawkoApp(
                 composable(AppTab.DASHBOARD.route) {
                     DashboardDestination(
                         model = progressModel,
+                        planModel = planModel,
+                        openingStudy = openingStudy,
+                        onToday = openToday,
+                        onPlan = openPlan,
+                        onReadiness = openReadiness,
                         availability = state.questionAvailability,
                         onExam = { navController.openExam(it) },
                         onStudy = { resume ->
@@ -229,12 +292,15 @@ internal fun PrawkoApp(
                     )
                 }
                 composable(AppTab.PROGRESS.route) {
+                    val readiness by planModel.readiness.collectAsStateWithLifecycle()
                     ProgressScreen(
                         model = progressModel,
                         isDemo = features.isDemo,
                         onBack = null,
                         onAttemptClick = { navController.openResult(it) },
                         onStudy = { navController.selectTab(AppTab.STUDY) },
+                        insights = (readiness as? ProgressLoad.Ready)?.data?.insights,
+                        onReadiness = openReadiness,
                     )
                 }
                 composable(HistoryRoute) {
@@ -257,6 +323,7 @@ internal fun PrawkoApp(
                         requestedCollection = StudyCollection.entries.firstOrNull { it.name == requested },
                         resumeStudy = requested == ResumeStudy,
                         onCollectionHandled = { entry.savedStateHandle.set<String?>(StudyCollectionRequest, null) },
+                        onPlan = openPlan,
                     )
                 }
                 composable(
@@ -274,6 +341,48 @@ internal fun PrawkoApp(
                         initialMistakeIds = List(ids.length(), ids::getString).toSet(),
                         onBack = { navController.popBackStack() },
                         onStats = { navController.selectTab(AppTab.PROGRESS) },
+                    )
+                }
+                composable(PlanRoute) {
+                    val plan by planModel.plan.collectAsStateWithLifecycle()
+                    StudyPlanScreen(
+                        plan, studyGoal, onStudyGoalChange, openToday, openSession,
+                        onBack = { navController.popBackStack() },
+                        onRetry = planModel::reload,
+                        opening = openingStudy,
+                    )
+                }
+                composable(ReadinessRoute) {
+                    val readiness by planModel.readiness.collectAsStateWithLifecycle()
+                    ExamReadinessScreen(
+                        readiness, onBack = { navController.popBackStack() }, onRetry = planModel::reload,
+                        onPlan = openPlan, onExam = { navController.openExam(ExamMode.WORD) },
+                    )
+                }
+                composable(SmartSessionRoute, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) { entry ->
+                    val id = requireNotNull(entry.arguments?.getString("sessionId"))
+                    val sessionModel: ReviewSessionViewModel = viewModel(
+                        key = "review-session:$id:${state.datasetVersion.orEmpty()}",
+                        factory = remember(id, planModel, features) {
+                            viewModelFactory {
+                                initializer {
+                                    ReviewSessionViewModel(
+                                        id, state.datasetVersion.orEmpty(), planModel.catalog, features.studyReviewRepository,
+                                        features.studyProgressRepository,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    ReviewSessionScreen(
+                        model = sessionModel,
+                        media = features.mediaRepository,
+                        onBack = { navController.popBackStack() },
+                        onReloadCatalog = planModel::reload,
+                        onPlan = {
+                            navController.popBackStack()
+                            if (navController.currentDestination?.route != PlanRoute) openPlan()
+                        },
                     )
                 }
                 composable(AppTab.EXAM.route) { entry ->

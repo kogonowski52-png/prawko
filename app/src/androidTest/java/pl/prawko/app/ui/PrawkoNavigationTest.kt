@@ -21,6 +21,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +33,7 @@ import pl.prawko.app.data.DemoQuestionRepository
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
+import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
@@ -109,6 +111,7 @@ class PrawkoNavigationTest {
         compose.onNodeWithContentDescription("Wróć").performClick()
         compose.onNodeWithText("Zakończ serię").performClick()
         compose.onNodeWithText("Start").performClick()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Kontynuuj naukę"))
         awaitText("Kontynuuj naukę").assertIsDisplayed().performClick()
         val catalog = DemoQuestionRepository()
         val remaining = runBlocking { catalog.observeQuestions(version).first().size - 1 }
@@ -166,6 +169,46 @@ class PrawkoNavigationTest {
         compose.onNodeWithText("Dotknij gwiazdki przy pytaniu, żeby je tu zapisać.").assertIsDisplayed()
     }
 
+    @Test
+    fun intelligentReviewResumesSelectionShowsSummaryAndFeedsThePlanAndReadiness() {
+        val version = showApp(UserPreferences(onboardingCompleted = true), demo = true, reviewQuestionLimit = 2)!!
+        awaitText("Twoja nauka na dziś").assertIsDisplayed()
+        awaitText("Mój plan nauki").performScrollTo().performClick()
+        awaitText("Mój plan nauki").assertIsDisplayed()
+        awaitText("20 pytań").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("study-plan").performScrollToNode(hasText("Rozpocznij naukę"))
+        awaitText("Rozpocznij naukę").performClick()
+        awaitText("Pytanie 1 z 2").assertIsDisplayed()
+        awaitText("Nowe pytanie").assertIsDisplayed()
+        awaitText("NIE").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        awaitText("Wznów dzisiejszą naukę").performClick()
+        awaitText("NIE").assertIsSelected()
+        awaitText("Sprawdź odpowiedź").performClick()
+        awaitText("Dobra odpowiedź").performScrollTo().assertIsDisplayed()
+        awaitText("Następne pytanie").performClick()
+        awaitText("Pytanie 2 z 2").assertIsDisplayed()
+        awaitText("NIE").performScrollTo().performClick()
+        awaitText("Sprawdź odpowiedź").performClick()
+        awaitText("Niepoprawna odpowiedź").performScrollTo().assertIsDisplayed()
+        awaitText("Zakończ serię").performClick()
+        awaitText("Podsumowanie sesji").assertIsDisplayed()
+        awaitText("Poprawne odpowiedzi · 1").performScrollTo().assertIsDisplayed()
+        awaitText("Błędy · 1").assertIsDisplayed()
+        awaitText("Do ponownego utrwalenia · 2").assertIsDisplayed()
+
+        val progress = runBlocking { RoomStudyProgressRepository(database).observeProgress(version).first() }
+        assertEquals(2, progress.values.count { it.attempts == 1 })
+        awaitText("Wróć do planu dnia").performScrollTo().performClick()
+        awaitText("Zobacz podsumowanie").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Gotowość do egzaminu"))
+        awaitText("Gotowość do egzaminu").performClick()
+        awaitText("Za mało danych do oceny").assertIsDisplayed()
+        compose.onNodeWithTag("exam-readiness").performScrollToNode(hasText("Pytania do powtórki"))
+        awaitText("Pytania do powtórki").assertIsDisplayed()
+    }
+
     private fun awaitText(text: String, substring: Boolean = false): SemanticsNodeInteraction {
         try {
             compose.waitUntil(timeoutMillis = 45_000) {
@@ -198,13 +241,26 @@ class PrawkoNavigationTest {
         assertTrue(exams.save(started, result))
     }
 
-    private fun showApp(initialPreferences: UserPreferences, demo: Boolean = false): String? {
-        val repository = if (demo) DemoQuestionRepository() else EmptyQuestionRepository
+    private fun showApp(
+        initialPreferences: UserPreferences,
+        demo: Boolean = false,
+        reviewQuestionLimit: Int? = null,
+    ): String? {
+        val full = DemoQuestionRepository()
+        val repository = when {
+            !demo -> EmptyQuestionRepository
+            reviewQuestionLimit == null -> full
+            else -> object : QuestionRepository by full {
+                override fun observeQuestions(datasetVersion: String) =
+                    full.observeQuestions(datasetVersion).map { it.take(reviewQuestionLimit) }
+            }
+        }
         val version = runBlocking { repository.activeDatasetVersion.first() }
         val availability = runBlocking { repository.availability.first() }
         val features = PrawkoFeatures(
             questionRepository = repository,
             studyProgressRepository = RoomStudyProgressRepository(database),
+            studyReviewRepository = RoomStudyReviewRepository(database, RoomStudyProgressRepository(database)),
             examRepository = RoomExamRepository(database),
             mediaRepository = LocalMediaRepository(ApplicationProvider.getApplicationContext()),
             isDemo = demo,
@@ -230,6 +286,7 @@ class PrawkoNavigationTest {
                         preferences.value = preferences.value.copy(examMode = it)
                     },
                     onErrorShown = {},
+                    onStudyGoalChange = { preferences.value = preferences.value.copy(studyGoal = it) },
                 )
             }
         }
