@@ -79,13 +79,16 @@ class PlayReleaseTest(unittest.TestCase):
                     catalog.match_workbook({**payload, "sourceSha256": "0" * 64}, directory / "original.xlsx")
 
     def test_preflight_fails_before_network_when_materials_or_key_are_missing(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(release, "fetch") as fetch:
+        with (patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}, clear=True),
+              patch.object(release, "fetch") as fetch,
+              patch("builtins.print") as output):
             with self.assertRaises(ValueError) as error:
                 release.prepare(Path("unused"))
             self.assertIn("PRAWKO_PLAY_UPLOAD_SIGNING", str(error.exception))
             self.assertIn("PRAWKO_PLAY_CATALOG_URL", str(error.exception))
             self.assertIn("potwierdzenie praw", str(error.exception))
             fetch.assert_not_called()
+            self.assertIn("PRAWKO_PLAY_UPLOAD_SIGNING", output.call_args.args[0])
 
     def test_app_manifest_checks_release_identity_policy_and_minimal_permissions(self):
         manifest = XML.fromstring('''

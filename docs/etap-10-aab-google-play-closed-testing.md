@@ -74,6 +74,8 @@ Otwórz **Zdajko Google Play Closed Testing**, kliknij **Run workflow**, wybierz
 
 Przed budowaniem runner porównuje spis `SHA256SUMS` na serwerze z Twoją sumą, sprawdza stronę prywatności i pobiera zweryfikowany katalog do katalogu tymczasowego. Następnie wykonuje testy JVM, lint, kompilację i weryfikację AAB. Sprawdza nazwę, pakiet, targetSdk, uprawnienia, konfigurację stron pamięci 16 KB, sumę wbudowanego katalogu i certyfikat podpisu.
 
+Jeśli brakuje konfiguracji, w podsumowaniu uruchomienia pojawią się nazwy brakujących zmiennych i sekretów.
+
 Po zielonym wyniku wejdź w dane uruchomienie. W sekcji **Artifacts** pobierz **prawko-play-closed-test-aab**. Rozpakuj ZIP. Zawiera `zdajko-google-play-closed-test.aab` oraz plik jego sumy kontrolnej. Możesz sprawdzić sumę w PowerShell i porównać ją z treścią pliku:
 
 ```powershell

@@ -50,6 +50,9 @@ def config() -> dict[str, str]:
     if os.environ.get("PRAWKO_PLAY_RIGHTS_CONFIRMED") != "true":
         missing.append("potwierdzenie praw do katalogu i mediów w formularzu Run workflow")
     if missing:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            fields = ", ".join(setting.partition(" (")[0] for setting in missing)
+            print(f"::error title=Brak konfiguracji wydania Zdajko::{fields}")
         raise ValueError("Skonfiguruj wydanie zgodnie z dokumentacją etapu 10. Brakuje:\n- " + "\n- ".join(missing))
     for name in ("PRAWKO_PLAY_CATALOG_SHA256", "PRAWKO_MEDIA_INDEX_SHA256", "PRAWKO_PLAY_UPLOAD_CERT_SHA256"):
         values[name] = values[name].lower()
