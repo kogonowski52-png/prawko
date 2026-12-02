@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -29,13 +30,16 @@ internal data class MediaDownloadSnapshot(
     val plan: MediaDownloadPlan?,
 )
 
+internal data class OfflinePackStatus(val installed: Int, val total: Int, val canDownload: Boolean)
+
 internal class MediaDownloader(
     context: Context,
     val version: String,
     val pinnedIndexSha: String?,
     transport: MediaHttpsTransport,
     val network: Flow<MediaNetwork>,
-    media: LocalMediaRepository,
+    private val media: LocalMediaRepository,
+    private val hostedPackCount: Int = 0,
 ) {
     private val appContext = context.applicationContext
     private val preferences = appContext.prawkoPreferences
@@ -61,12 +65,23 @@ internal class MediaDownloader(
             val wifiOnly = saved[wifiOnlyKey] ?: true
             val trusted = trust(saved)
             onSettings(wifiOnly, trusted != null)
-            val checksums = trusted?.let { digest ->
-                saved[indexKey]?.takeIf { mediaIndexSha256(it) == digest }?.let { authenticatedMediaIndex(it, version, digest) }
-            }
+            val checksums = savedChecksums(saved)
             val plan = checksums?.let { engine.inspect(it, sizes(saved)) }
             MediaDownloadSnapshot(wifiOnly, trusted != null, plan)
         }
+
+    suspend fun hasTrust(): Boolean = trust(preferences.data.first()) != null
+
+    suspend fun offlineStatus(): OfflinePackStatus = withContext(Dispatchers.IO) {
+        val saved = preferences.data.first()
+        val expected = savedChecksums(saved)?.associate { it.packId to it.sha256 }
+            ?: (1..hostedPackCount).associate { "pack-%03d".format(Locale.ROOT, it) to null }
+        OfflinePackStatus(media.presentPacks(version, expected), expected.size, trust(saved) != null)
+    }
+
+    private fun savedChecksums(saved: Preferences): List<MediaPackChecksum>? = trust(saved)?.let { digest ->
+        saved[indexKey]?.takeIf { mediaIndexSha256(it) == digest }?.let { authenticatedMediaIndex(it, version, digest) }
+    }
 
     suspend fun setWifiOnly(enabled: Boolean) {
         preferences.edit { it[wifiOnlyKey] = enabled }

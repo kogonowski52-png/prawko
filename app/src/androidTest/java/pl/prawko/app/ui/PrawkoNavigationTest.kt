@@ -2,6 +2,8 @@ package pl.prawko.app.ui
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -82,6 +84,9 @@ class PrawkoNavigationTest {
         compose.onNodeWithText("Tryby").assertIsSelected()
         compose.onNodeWithText("Ustawienia").performClick()
         compose.onNodeWithText("Ciemny").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Wersja ", substring = true).performScrollTo().assertHasNoClickAction()
+        compose.onNodeWithText("Wczytaj lokalny katalog (JSON)").assertDoesNotExist()
+        compose.onNodeWithText("Narzędzia testowe").assertDoesNotExist()
     }
 
     @Test
@@ -107,6 +112,22 @@ class PrawkoNavigationTest {
         compose.onNodeWithText("Wynik egzaminu").assertIsDisplayed()
         awaitText("Przećwicz błędy").performScrollTo().performClick()
         awaitText("Powtórka błędów").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectedQuickModeIsRememberedAndStartsWithAvailableAnswers() {
+        showApp(UserPreferences(onboardingCompleted = true), demo = true)
+        compose.onNodeWithText("Zobacz egzamin").performScrollTo().performClick()
+        awaitText("Egzamin jak w WORD").performScrollTo().assertIsSelected()
+        awaitText("Szybki egzamin").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Wróć").performScrollTo().performClick()
+        compose.onNodeWithText("Zobacz egzamin").performScrollTo().performClick()
+        awaitText("Szybki egzamin").performScrollTo().assertIsSelected()
+        awaitText("Rozpocznij egzamin").performScrollTo().performClick()
+        awaitText("Pytanie 1 z 32").assertIsDisplayed()
+        compose.onNodeWithText("TAK").assertIsEnabled()
+        compose.onNodeWithText("Następne pytanie").assertIsEnabled().performClick()
+        awaitText("Pytanie 2 z 32").assertIsDisplayed()
     }
 
     private fun awaitText(text: String, substring: Boolean = false): SemanticsNodeInteraction {
@@ -162,6 +183,9 @@ class PrawkoNavigationTest {
                     },
                     onAppearanceChange = {
                         preferences.value = preferences.value.copy(appearance = it)
+                    },
+                    onExamModeChange = {
+                        preferences.value = preferences.value.copy(examMode = it)
                     },
                     onErrorShown = {},
                 )

@@ -80,6 +80,18 @@ class MediaPackStoreTest {
     }
 
     @Test
+    fun settingsCountsOnlyExpectedReceiptsWithTheirAssetsPresent() {
+        val root = temporary.newFolder()
+        val store = demoStore(root)
+        val pack = demoPack(version, 1)
+        install(store, pack)
+        assertEquals(1, store.presentPacks(version, mapOf(pack.packId to pack.sha, "pack-002" to null)))
+        assertEquals(0, store.presentPacks(version, mapOf(pack.packId to "a".repeat(64))))
+        File(root, "$version/${pack.path}").delete()
+        assertEquals(0, store.presentPacks(version, mapOf(pack.packId to null)))
+    }
+
+    @Test
     fun cancellationDuringCopyKeepsPreviousPackAndLeavesNoPublishedPartialAssets() {
         val root = temporary.newFolder()
         val first = demoPack(version, 1)

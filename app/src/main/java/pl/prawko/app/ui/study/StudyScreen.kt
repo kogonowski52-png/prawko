@@ -399,7 +399,7 @@ private fun StudyQuestion(
         }
         Column(
             modifier = Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val type = if (question.type == QuestionType.BASIC) "Podstawowe" else "Specjalistyczne"
@@ -411,7 +411,7 @@ private fun StudyQuestion(
                 Text(
                     text = question.prompt,
                     modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                 )
             }
             QuestionMediaContent(question = question, repository = mediaRepository, controls = true)
@@ -609,7 +609,7 @@ private fun StudyMessage(
         if (onBack != null) {
             StudyHeader(title, onBack)
         } else {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         }
         Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
         StudyAction(action, onAction)

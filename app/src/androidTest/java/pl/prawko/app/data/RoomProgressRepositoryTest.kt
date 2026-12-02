@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.local.MIGRATION_2_3
+import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -33,6 +34,7 @@ import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.StudyQuestionProgress
 import pl.prawko.app.domain.exam.ExamAnswer
 import pl.prawko.app.domain.exam.ExamCompletion
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamQuestion
 import pl.prawko.app.domain.exam.ExamSession
 
@@ -85,8 +87,8 @@ class RoomProgressRepositoryTest {
         try {
             val inProgress = openDatabase(name).useDatabase { database ->
                 val exams = RoomExamRepository(database)
-                val first = demoSession("DEMO-attempt-one")
-                val second = demoSession("DEMO-attempt-two")
+                val first = demoSession("DEMO-attempt-one").copy(mode = ExamMode.QUICK)
+                val second = demoSession("DEMO-attempt-two").copy(mode = ExamMode.QUICK)
                 val winners = listOf(
                     async { exams.start(first) },
                     async { exams.start(second) },
@@ -115,7 +117,7 @@ class RoomProgressRepositoryTest {
 
                 val ended = inProgress.copy(
                     answers = inProgress.answers + ExamAnswer(inProgress.questions.last().questionId, null),
-                    completion = ExamCompletion.TIME_EXPIRED,
+                    completion = ExamCompletion.COMPLETED,
                     completedAtEpochMs = 200_000,
                 )
                 assertTrue(exams.save(inProgress, ended))
@@ -124,6 +126,7 @@ class RoomProgressRepositoryTest {
                 assertNull(exams.activeSession.first())
                 val result = exams.observeResults().first().single()
                 assertEquals(ended, result.session)
+                assertEquals(ExamMode.QUICK, result.session.mode)
                 assertEquals(3, result.session.score)
                 assertEquals(200_000L, result.completedAtEpochMillis)
                 assertTrue(exams.start(demoSession("DEMO-attempt-three")))
@@ -137,7 +140,7 @@ class RoomProgressRepositoryTest {
     fun migrationFromVersionTwoRetainsCatalogAndSupportsProgressTables() = runBlocking {
         val name = "prawko-migration-v2-${UUID.randomUUID()}.db"
         try {
-            withContext(Dispatchers.IO) { createVersionTwoDatabase(name) }
+            withContext(Dispatchers.IO) { createLegacyDatabase(name, 2) }
             openDatabase(name).useDatabase { database ->
                 val dao = database.questionDao()
                 val dataset = requireNotNull(dao.dataset("DEMO-from-v2"))
@@ -163,9 +166,44 @@ class RoomProgressRepositoryTest {
         }
     }
 
+    @Test
+    fun updateFromVersionThreeKeepsCatalogHistoryFavoritesAndActiveWordAttempt() = runBlocking {
+        val name = "prawko-migration-v3-${UUID.randomUUID()}.db"
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 3) { db ->
+                    db.execSQL("INSERT INTO active_question_datasets VALUES ('B', 'DEMO-from-v2')")
+                    db.execSQL("INSERT INTO study_favorites VALUES ('DEMO-from-v2', 'DEMO-existing')")
+                    db.execSQL("INSERT INTO study_answers VALUES (1, 'DEMO-study', 'DEMO-from-v2', 'DEMO-existing', 'YES', 1, 150)")
+                    db.execSQL("INSERT INTO exam_attempts VALUES ('DEMO-history', 'DEMO-from-v2', 'B', 'DEMO-boot', 0, 100000, 20000, NULL, 'COMPLETED', 120000, NULL)")
+                    db.execSQL("INSERT INTO exam_attempts VALUES ('DEMO-active', 'DEMO-from-v2', 'B', 'DEMO-boot', 0, 100000, 0, 'NO', NULL, NULL, 1)")
+                    db.execSQL("INSERT INTO exam_attempt_questions VALUES ('DEMO-history', 0, 'DEMO-existing', 'BASIC', 1, 'YES', 1, 'YES')")
+                    db.execSQL("INSERT INTO exam_attempt_questions VALUES ('DEMO-active', 0, 'DEMO-existing', 'BASIC', 1, 'YES', 0, NULL)")
+                }
+            }
+            openDatabase(name).useDatabase { database ->
+                val dao = database.questionDao()
+                val version = requireNotNull(dao.observeActiveVersion("B", DatasetSource.DEMO).first())
+                assertEquals("DEMO-from-v2", version)
+                assertEquals("DEMO-existing", dao.observeQuestions(version, "B", DatasetSource.DEMO).first().single().id)
+                val study = RoomStudyProgressRepository(database).observeProgress(version).first()
+                assertEquals(StudyQuestionProgress(1, 1, true, true), study.getValue("DEMO-existing"))
+                val exams = RoomExamRepository(database)
+                val saved = exams.observeResults().first().single().session
+                assertEquals(ExamMode.WORD, saved.mode)
+                assertEquals(1, saved.score)
+                val active = requireNotNull(exams.activeSession.first())
+                assertEquals(ExamMode.WORD, active.mode)
+                assertEquals(AnswerChoice.NO, active.selection)
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
     private fun openDatabase(name: String) =
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-            .addMigrations(MIGRATION_2_3)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
             .build()
 
     private inline fun <T> PrawkoDatabase.useDatabase(block: (PrawkoDatabase) -> T): T =
@@ -175,9 +213,9 @@ class RoomProgressRepositoryTest {
             close()
         }
 
-    private fun createVersionTwoDatabase(name: String) {
+    private fun createLegacyDatabase(name: String, version: Int, populate: (SQLiteDatabase) -> Unit = {}) {
         val schema = InstrumentationRegistry.getInstrumentation().context.assets
-            .open("pl.prawko.app.data.local.PrawkoDatabase/2.json")
+            .open("pl.prawko.app.data.local.PrawkoDatabase/$version.json")
             .bufferedReader()
             .use { JSONObject(it.readText()).getJSONObject("database") }
         val file = appContext.getDatabasePath(name)
@@ -208,7 +246,8 @@ class RoomProgressRepositoryTest {
                 """.trimIndent(),
             )
             database.execSQL("INSERT INTO question_categories VALUES ('DEMO-from-v2', 'DEMO-existing', 'B')")
-            database.version = 2
+            populate(database)
+            database.version = version
         }
     }
 

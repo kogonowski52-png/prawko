@@ -104,8 +104,10 @@ class MediaDownloadScreenTest {
             network.value = MediaNetwork.WIFI
             tapWhenEnabled("Wznów pobieranie")
             compose.onNode(hasScrollAction()).performScrollToIndex(0)
-            waitFor(hasText("2/2 paczek"))
-            compose.onNodeWithText("2/2 paczek").assertIsDisplayed()
+            waitFor(hasText("Multimedia offline — gotowe"))
+            compose.onNodeWithText("Multimedia offline — gotowe").assertIsDisplayed()
+            compose.onNodeWithText("SHA256SUMS", substring = true).assertDoesNotExist()
+            compose.onNodeWithText(version, substring = true).assertDoesNotExist()
             assertEquals(listOf(photo.name, video.name, video.name), receivedZips.toList())
 
             network.value = MediaNetwork.OFFLINE
@@ -113,6 +115,9 @@ class MediaDownloadScreenTest {
             val offline = MediaDownloader(context, version, digest, transport, network, reopened)
             runBlocking {
                 assertEquals(2, offline.restore { _, _ -> }.plan?.installedCount)
+                val status = offline.offlineStatus()
+                assertEquals(2, status.installed)
+                assertEquals(2, status.total)
                 for (pack in listOf(photo, video)) {
                     assertTrue(requireNotNull(reopened.resolve(version, pack.reference)).uri.contains("/no_backup/catalog-media/"))
                 }

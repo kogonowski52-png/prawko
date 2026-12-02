@@ -1,6 +1,5 @@
 package pl.prawko.app.ui.settings
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -18,7 +17,7 @@ import pl.prawko.app.data.media.MediaSpaceException
 import pl.prawko.app.data.media.mediaDownloadMessage
 
 internal enum class MediaDownloadWork(val usesNetwork: Boolean = false) {
-    RESTORING, TRUSTING, CHECKING(true), DOWNLOADING(true),
+    RESTORING, CHECKING(true), DOWNLOADING(true),
 }
 
 internal data class MediaDownloadState(
@@ -61,12 +60,6 @@ internal class MediaDownloadViewModel(private val downloader: MediaDownloader) :
     fun leave() {
         visible = false
         pause()
-    }
-
-    fun selectIndex(uri: Uri) = runWork(MediaDownloadWork.TRUSTING) {
-        downloader.trustLocalIndex(uri)
-        checkOnEntry = true
-        restore()
     }
 
     fun setWifiOnly(enabled: Boolean) {

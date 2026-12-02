@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
                         features = features,
                         onCompleteOnboarding = viewModel::completeOnboarding,
                         onAppearanceChange = viewModel::setAppearance,
+                        onExamModeChange = viewModel::setExamMode,
                         onErrorShown = viewModel::clearError,
                     )
                 }

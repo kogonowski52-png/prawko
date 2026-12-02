@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         ExamAttemptEntity::class,
         ExamAttemptQuestionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 internal abstract class PrawkoDatabase : RoomDatabase() {

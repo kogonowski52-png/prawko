@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -53,7 +54,6 @@ internal fun MediaPackScreen(
     installMediaPack: suspend (String, InputStream, String) -> Int,
     onBack: () -> Unit,
     onBulkImport: (() -> Unit)? = null,
-    onDownload: (() -> Unit)? = null,
 ) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -92,7 +92,7 @@ internal fun MediaPackScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -117,25 +117,6 @@ internal fun MediaPackScreen(
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Aktywny katalog", style = MaterialTheme.typography.labelLarge)
                         Text(datasetVersion, style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-                if (onDownload != null) {
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Pobieranie z internetu", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Pobierz zdjęcia i filmy do nauki offline.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            PrawkoPrimaryButton(
-                                text = "Pobierz multimedia",
-                                onClick = onDownload,
-                                enabled = !installing,
-                                modifier = Modifier.fillMaxWidth(),
-                                symbol = PrawkoSymbol.DOWNLOAD,
-                            )
-                        }
                     }
                 }
                 if (onBulkImport != null) {

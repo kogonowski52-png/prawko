@@ -102,6 +102,42 @@ class ExamEngineTest {
     }
 
     @Test
+    fun quickExamAcceptsAndChangesAnAnswerImmediatelyAndCanSkipWithoutWaiting() {
+        val started = start(ExamMode.QUICK)
+        val first = requireNotNull(started.currentQuestion)
+        assertEquals(ExamPhase.ANSWERING, started.phase(clock(0)))
+        val selected = ExamEngine.choose(started, first.questionId, AnswerChoice.NO, clock(0))
+        val changed = ExamEngine.choose(selected, first.questionId, first.correctChoice, clock(1))
+        val next = ExamEngine.submit(changed, first.questionId, clock(1))
+        assertEquals(listOf(ExamAnswer(first.questionId, first.correctChoice)), next.answers)
+        assertEquals(first.points, next.score)
+        assertEquals(ExamPhase.ANSWERING, next.phase(clock(1)))
+        assertEquals(next, ExamEngine.submit(next, first.questionId, clock(1)))
+        val second = requireNotNull(next.currentQuestion)
+        val skipped = ExamEngine.submit(next, second.questionId, clock(1))
+        assertEquals(ExamAnswer(second.questionId, null), skipped.answers.last())
+        assertEquals(2, skipped.currentIndex)
+    }
+
+    @Test
+    fun quickExamResumesAfterRestartAndKeepsThirtyTwoQuestionsAndScoring() {
+        val started = start(ExamMode.QUICK)
+        val later = clock(0, boot = "DEMO-restarted", epochMs = Epoch.start + ExamRules.TOTAL_TIME_MS + 1)
+        assertEquals(started, ExamEngine.reconcile(started, later))
+        var current = started
+        for (question in started.questions) {
+            assertEquals(ExamPhase.ANSWERING, current.phase(later))
+            current = ExamEngine.choose(current, question.questionId, question.correctChoice, later)
+            current = ExamEngine.submit(current, question.questionId, later)
+        }
+        assertEquals(ExamCompletion.COMPLETED, current.completion)
+        assertEquals(later.epochMillis, current.completedAtEpochMs)
+        assertEquals(32, current.answers.size)
+        assertEquals(74, current.score)
+        assertTrue(current.passed)
+    }
+
+    @Test
     fun accountsForMissedWindowsAtTheirOriginalDeadlinesAfterProcessRestoration() {
         val started = start()
         val first = started.currentQuestion!!
@@ -249,12 +285,13 @@ class ExamEngineTest {
         return state
     }
 
-    private fun start(): ExamSession = ExamEngine.start(
+    private fun start(mode: ExamMode = ExamMode.WORD): ExamSession = ExamEngine.start(
         sessionId = "DEMO-session",
         datasetVersion = Version,
         category = LicenseCategory.B,
         questions = (draw(pool()) as ExamDrawResult.Ready).questions,
         clock = clock(0),
+        mode = mode,
     )
 
     private fun draw(

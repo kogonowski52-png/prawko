@@ -94,6 +94,7 @@ object ExamEngine {
         category: LicenseCategory,
         questions: List<ExamQuestion>,
         clock: ExamClock,
+        mode: ExamMode = ExamMode.WORD,
     ): ExamSession {
         require(sessionId.isNotBlank() && datasetVersion.isNotBlank() && clock.bootId.isNotBlank())
         require(clock.elapsedRealtimeMs >= 0)
@@ -109,6 +110,7 @@ object ExamEngine {
             startedAtEpochMs = clock.epochMillis,
             questionStartedAtElapsedMs = clock.elapsedRealtimeMs,
             questions = questions.toList(),
+            mode = mode,
         )
     }
 
@@ -117,7 +119,7 @@ object ExamEngine {
      * cannot extend either the current question or the overall attempt.
      */
     fun reconcile(session: ExamSession, clock: ExamClock): ExamSession {
-        if (session.completion != null) return session
+        if (session.completion != null || session.mode == ExamMode.QUICK) return session
         if (!session.isSameBoot(clock)) {
             return session.finish(
                 reason = ExamCompletion.DEVICE_RESTARTED,
@@ -159,7 +161,7 @@ object ExamEngine {
         if (state.currentQuestion?.questionId != questionId || state.phase(clock) != ExamPhase.ANSWERING) return state
         val advanced = state.recordCurrentAnswer(clock.elapsedRealtimeMs)
         return if (advanced.currentIndex == advanced.questions.size) {
-            advanced.finish(ExamCompletion.COMPLETED, advanced.epochAt(clock.elapsedRealtimeMs))
+            advanced.finish(ExamCompletion.COMPLETED, advanced.completionTime(clock))
         } else {
             advanced
         }
@@ -169,7 +171,7 @@ object ExamEngine {
         require(reason == ExamCompletion.MEDIA_UNAVAILABLE || reason == ExamCompletion.ABANDONED)
         val state = reconcile(session, clock)
         if (state.completion != null) return state
-        return state.finish(reason, state.epochAt(clock.elapsedRealtimeMs))
+        return state.finish(reason, state.completionTime(clock))
     }
 }
 
@@ -178,11 +180,14 @@ private fun ExamSession.recordCurrentAnswer(advanceAt: Long): ExamSession {
     return copy(
         answers = answers + ExamAnswer(question.questionId, selection),
         selection = null,
-        questionStartedAtElapsedMs = advanceAt,
+        questionStartedAtElapsedMs = if (mode == ExamMode.WORD) advanceAt else questionStartedAtElapsedMs,
     )
 }
 
 private fun ExamSession.epochAt(elapsed: Long): Long = startedAtEpochMs + elapsed - startedAtElapsedMs
+
+private fun ExamSession.completionTime(clock: ExamClock): Long =
+    if (mode == ExamMode.QUICK) maxOf(clock.epochMillis, startedAtEpochMs) else epochAt(clock.elapsedRealtimeMs)
 
 private fun ExamSession.finish(reason: ExamCompletion, atEpochMs: Long): ExamSession = copy(
     answers = answers + questions.drop(currentIndex).map { ExamAnswer(it.questionId, null) },

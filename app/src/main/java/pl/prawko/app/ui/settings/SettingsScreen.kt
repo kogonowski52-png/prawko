@@ -1,14 +1,13 @@
 package pl.prawko.app.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +22,12 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -35,14 +39,20 @@ import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 
+internal data class OfflineSettingsSummary(val description: String? = null, val action: String? = null)
+
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     appearance: Appearance,
     onAppearanceChange: (Appearance) -> Unit,
-    onMediaPacks: () -> Unit,
+    appVersion: String,
+    questionCount: Int?,
+    offlineMedia: OfflineSettingsSummary,
+    onDownload: () -> Unit,
     modifier: Modifier = Modifier,
-    catalogPreview: (@Composable () -> Unit)? = null,
+    onTestTools: (() -> Unit)? = null,
 ) {
+    var versionTaps by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -50,76 +60,78 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             Text(
                 text = "Ustawienia",
                 modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
             )
-            Spacer(Modifier.height(24.dp))
-            if (catalogPreview != null) {
-                catalogPreview()
-                Spacer(Modifier.height(24.dp))
-            }
-            PrawkoSectionLabel("Motyw aplikacji")
-            Spacer(Modifier.height(10.dp))
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.selectableGroup().padding(4.dp)) {
-                    AppearanceOption(
-                        text = "Zgodny z systemem",
-                        icon = PrawkoSymbol.DISPLAY,
-                        selected = appearance == Appearance.SYSTEM,
-                        onSelect = { onAppearanceChange(Appearance.SYSTEM) },
-                    )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    AppearanceOption(
-                        text = "Jasny",
-                        icon = PrawkoSymbol.SUN,
-                        selected = appearance == Appearance.LIGHT,
-                        onSelect = { onAppearanceChange(Appearance.LIGHT) },
-                    )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    AppearanceOption(
-                        text = "Ciemny",
-                        icon = PrawkoSymbol.MOON,
-                        selected = appearance == Appearance.DARK,
-                        onSelect = { onAppearanceChange(Appearance.DARK) },
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrawkoSectionLabel("Motyw aplikacji")
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.selectableGroup().padding(4.dp)) {
+                        AppearanceOption("Zgodny z systemem", PrawkoSymbol.DISPLAY, appearance == Appearance.SYSTEM) {
+                            onAppearanceChange(Appearance.SYSTEM)
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        AppearanceOption("Jasny", PrawkoSymbol.SUN, appearance == Appearance.LIGHT) {
+                            onAppearanceChange(Appearance.LIGHT)
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        AppearanceOption("Ciemny", PrawkoSymbol.MOON, appearance == Appearance.DARK) {
+                            onAppearanceChange(Appearance.DARK)
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            PrawkoSectionLabel("Multimedia")
-            Spacer(Modifier.height(10.dp))
-            OutlinedCard(onClick = onMediaPacks, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        PrawkoIcon(PrawkoSymbol.ARCHIVE, Modifier.padding(10.dp).size(20.dp))
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (offlineMedia.description == null) "Multimedia offline — gotowe" else "Multimedia offline",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    offlineMedia.description?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Paczki multimediów", style = MaterialTheme.typography.titleSmall)
+                    if (offlineMedia.action != null) {
+                        TextButton(onClick = onDownload, modifier = Modifier.align(Alignment.Start)) {
+                            Text(offlineMedia.action)
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrawkoSectionLabel("O aplikacji")
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Prawko 2027", style = MaterialTheme.typography.titleMedium)
+                        Text("Niezależna aplikacja do nauki teorii na prawo jazdy.", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Dodaj zdjęcia i filmy z lokalnej paczki ZIP.",
+                            when (questionCount) {
+                                null -> "Kategoria B"
+                                0 -> "Kategoria B · brak pytań"
+                                else -> "Kategoria B · $questionCount pytań"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
+                        )
+                        val versionModifier = if (onTestTools == null) Modifier else Modifier.clickable {
+                            versionTaps++
+                            if (versionTaps == 7) {
+                                versionTaps = 0
+                                onTestTools()
+                            }
+                        }
+                        Text(
+                            "Wersja $appVersion",
+                            modifier = versionModifier.fillMaxWidth().padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    PrawkoIcon(PrawkoSymbol.CHEVRON_RIGHT)
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "Prawko to niezależna aplikacja do nauki teorii na prawo jazdy.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

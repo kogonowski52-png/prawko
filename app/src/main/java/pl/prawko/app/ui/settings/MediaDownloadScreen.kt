@@ -1,7 +1,5 @@
 package pl.prawko.app.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,7 +43,6 @@ import pl.prawko.app.data.media.MediaNetwork
 import pl.prawko.app.data.media.MediaPackDownloadProgress
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
-import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 
 @Composable
@@ -54,9 +50,6 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
     val factory = remember(downloader) { viewModelFactory { initializer { MediaDownloadViewModel(downloader) } } }
     val model: MediaDownloadViewModel = viewModel(key = "media-download-${downloader.version}", factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(model::selectIndex)
-    }
     LifecycleStartEffect(model) {
         model.enter()
         onStopOrDispose { model.leave() }
@@ -70,7 +63,7 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
     }
 
     val plan = state.plan
-    val failures = plan?.packs.orEmpty().filter { it.installedFiles == null && it.problem != null }
+    val failures = plan?.packs.orEmpty().count { it.installedFiles == null && it.problem != null }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(),
@@ -84,7 +77,6 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
                     }
                     Text("Pobierz multimedia", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 }
-                Text(downloader.version, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (plan != null) item { DownloadProgress(plan, state.active) }
             if (state.work != null && state.active == null) {
@@ -92,8 +84,7 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val status = when (state.work) {
                             MediaDownloadWork.RESTORING -> "Sprawdzam zapisane paczki…"
-                            MediaDownloadWork.TRUSTING -> "Wczytuję oryginalny spis…"
-                            else -> "Sprawdzam spis i rozmiary paczek…"
+                            else -> "Sprawdzam dostępne materiały…"
                         }
                         Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -103,7 +94,7 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
             if (state.error != null || state.paused) {
                 item {
                     Text(
-                        state.error ?: "Pobieranie wstrzymane. Ukończone paczki są zapisane.",
+                        state.error?.downloadMessage() ?: "Pobieranie wstrzymane. Ukończone paczki są zapisane.",
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
@@ -121,9 +112,9 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
                         } else if (state.trusted) {
                             val canDownload = plan?.nextPackBytes != null
                             val label = when {
-                                !canDownload && (state.error != null || failures.isNotEmpty()) -> "Ponów sprawdzanie"
+                                !canDownload && (state.error != null || failures > 0) -> "Ponów sprawdzanie"
                                 !canDownload -> "Sprawdź paczki"
-                                state.error != null || failures.isNotEmpty() -> "Ponów pobieranie"
+                                state.error != null || failures > 0 -> "Ponów pobieranie"
                                 state.paused || (plan?.installedCount ?: 0) > 0 -> "Wznów pobieranie"
                                 else -> "Pobierz paczki"
                             }
@@ -134,43 +125,22 @@ internal fun MediaDownloadScreen(downloader: MediaDownloader, onBack: () -> Unit
                                 modifier = Modifier.fillMaxWidth(),
                                 symbol = PrawkoSymbol.DOWNLOAD,
                             )
-                        }
-                        if (state.trusted) {
                             Text(
                                 "Wyjście z ekranu lub blokada telefonu wstrzyma pobieranie. Ukończone paczki będą działać offline.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
+                        } else if (!state.busy) Text("Pobieranie wymaga jednorazowej konfiguracji tej wersji testowej.")
                     }
                 }
             }
-            if (downloader.pinnedIndexSha == null && plan?.complete != true) {
+            if (failures > 0 && state.work == null) {
                 item {
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Spis SHA256SUMS", style = MaterialTheme.typography.titleMedium)
-                            if (!state.trusted && state.work != MediaDownloadWork.RESTORING) {
-                                Text("Wskaż oryginalny plik z Windowsa, aby aplikacja mogła zweryfikować spis z serwera.")
-                            }
-                            OutlinedButton(
-                                onClick = { picker.launch(arrayOf("*/*")) },
-                                enabled = !state.busy,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(if (state.trusted) "Zmień plik SHA256SUMS" else "Wybierz oryginalny SHA256SUMS") }
-                        }
-                    }
-                }
-            }
-            if (failures.isNotEmpty()) {
-                item { PrawkoSectionLabel("Paczki do sprawdzenia") }
-                items(failures, key = { it.checksum.name }) { pack ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(pack.checksum.name, style = MaterialTheme.typography.titleSmall)
-                            Text(requireNotNull(pack.problem), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+                    Text(
+                        "Paczki wymagające ponowienia · $failures",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
         }
@@ -186,8 +156,10 @@ private fun DownloadProgress(plan: MediaDownloadPlan, active: MediaPackDownloadP
         shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${plan.installedCount}/${plan.packs.size} paczek", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            val title = if (plan.complete) "Multimedia offline — gotowe" else "${plan.installedCount}/${plan.packs.size} paczek"
+            Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.headlineSmall)
+            if (plan.complete) return@Column
             LinearProgressIndicator(progress = { plan.installedCount.toFloat() / plan.packs.size }, modifier = Modifier.fillMaxWidth())
             val total = plan.totalBytes
             val done = plan.installedBytes
@@ -195,10 +167,8 @@ private fun DownloadProgress(plan: MediaDownloadPlan, active: MediaPackDownloadP
                 Text("Gotowe paczki · ${transferSize(done)} z ${transferSize(total)}", style = MaterialTheme.typography.bodyMedium)
             }
             Text("Pliki offline · ${plan.fileCount}", style = MaterialTheme.typography.bodyMedium)
-            if (plan.complete) Text("Multimedia są gotowe do użycia offline.", style = MaterialTheme.typography.bodyMedium)
             if (active != null) {
                 Text(if (active.verifying) "Sprawdzam i instaluję" else "Pobieram", style = MaterialTheme.typography.titleSmall)
-                Text(active.name, style = MaterialTheme.typography.bodySmall)
                 if (!active.verifying) {
                     LinearProgressIndicator(
                         progress = { active.receivedBytes.toFloat() / active.totalBytes },
@@ -209,6 +179,12 @@ private fun DownloadProgress(plan: MediaDownloadPlan, active: MediaPackDownloadP
             }
         }
     }
+}
+
+private fun String.downloadMessage(): String = when {
+    contains("SHA256SUMS") -> "Nie udało się zweryfikować listy materiałów. Sprawdź konfigurację pobierania w wersji testowej."
+    contains("SHA-256") -> "Pobrany plik jest uszkodzony. Ponów pobieranie."
+    else -> substringAfter(" · ").replace("ZIP-a", "pliku").replace("ZIP", "plik")
 }
 
 @Composable

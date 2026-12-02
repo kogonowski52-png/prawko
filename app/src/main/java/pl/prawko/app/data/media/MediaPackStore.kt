@@ -48,6 +48,19 @@ internal class MediaPackStore(
 
     fun availableBytes(): Long = availableSpace().coerceAtLeast(0)
 
+    /** A lightweight status for Settings. Before resuming a transfer we also verify every digest. */
+    fun presentPacks(datasetVersion: String, expected: Map<String, String?>): Int {
+        require(MediaVersionPattern.matches(datasetVersion))
+        val folder = File(root, datasetVersion)
+        return receipts(folder).listFiles().orEmpty().mapNotNull { receipt ->
+            val pack = readReceipt(datasetVersion, receipt) ?: return@mapNotNull null
+            if (pack.packId !in expected || expected[pack.packId]?.let { it != receipt.name } == true) return@mapNotNull null
+            pack.packId.takeIf {
+                pack.files.all { asset -> File(folder, asset.path).let { it.isFile && it.length() == asset.sizeBytes } }
+            }
+        }.toSet().size
+    }
+
     fun locate(datasetVersion: String, path: String): File? {
         if (!MediaVersionPattern.matches(datasetVersion) || !MediaPathPattern.matches(path)) return null
         val known = synchronized(pathIndex) {

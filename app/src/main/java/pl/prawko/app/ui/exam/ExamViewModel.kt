@@ -29,6 +29,7 @@ import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamDrawResult
 import pl.prawko.app.domain.exam.ExamEngine
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamSession
 import pl.prawko.app.domain.exam.ExamShortage
@@ -96,7 +97,7 @@ internal class ExamViewModel(
     init {
         refresh()
         viewModelScope.launch {
-            state.map { it is ExamScreenState.Running }
+            state.map { it is ExamScreenState.Running && it.session.mode == ExamMode.WORD }
                 .distinctUntilChanged()
                 .collectLatest { running ->
                     if (!running) return@collectLatest
@@ -116,7 +117,7 @@ internal class ExamViewModel(
         viewModelScope.launch { runTransition { load() } }
     }
 
-    fun start() {
+    fun start(mode: ExamMode = ExamMode.WORD) {
         viewModelScope.launch {
             runTransition {
                 val intro = mutableState.value as? ExamScreenState.Intro ?: return@runTransition
@@ -132,7 +133,7 @@ internal class ExamViewModel(
                 }
                 val id = UUID.randomUUID().toString()
                 val clock = timeSource.now()
-                val session = ExamEngine.start(id, intro.datasetVersion, category, ready.questions, clock)
+                val session = ExamEngine.start(id, intro.datasetVersion, category, ready.questions, clock, mode)
                 savedState[AttemptId] = id
                 if (examRepository.start(session)) present(session, clock) else load()
             }

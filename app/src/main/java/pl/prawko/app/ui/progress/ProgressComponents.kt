@@ -53,7 +53,7 @@ internal fun ProgressHeader(title: String, isDemo: Boolean, onBack: () -> Unit) 
             }
         }
     }
-    Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+    Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
 }
 
 @Composable

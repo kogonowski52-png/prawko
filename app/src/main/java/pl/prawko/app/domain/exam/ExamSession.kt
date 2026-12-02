@@ -32,6 +32,8 @@ enum class ExamPhase {
     FINISHED,
 }
 
+enum class ExamMode { WORD, QUICK }
+
 enum class ExamCompletion {
     COMPLETED,
     TIME_EXPIRED,
@@ -42,7 +44,7 @@ enum class ExamCompletion {
 
 /**
  * Persisted answers form the completed prefix of the question order. Only the current
- * answer can change. All elapsed timestamps belong to [bootId].
+ * answer can change. Timed attempts use elapsed timestamps from [bootId].
  */
 data class ExamSession(
     val id: String,
@@ -57,6 +59,7 @@ data class ExamSession(
     val selection: AnswerChoice? = null,
     val completion: ExamCompletion? = null,
     val completedAtEpochMs: Long? = null,
+    val mode: ExamMode = ExamMode.WORD,
 ) {
     val currentIndex: Int
         get() = answers.size
@@ -94,6 +97,7 @@ data class ExamSession(
 
     fun phase(clock: ExamClock): ExamPhase {
         val question = currentQuestion ?: return ExamPhase.FINISHED
+        if (mode == ExamMode.QUICK) return ExamPhase.ANSWERING
         val elapsed = clock.elapsedRealtimeMs
         if (!isSameBoot(clock) || elapsed >= deadline) return ExamPhase.FINISHED
         return if (question.type == QuestionType.BASIC && elapsed < readingDeadline) {
@@ -103,14 +107,17 @@ data class ExamSession(
         }
     }
 
-    fun phaseRemainingMs(clock: ExamClock): Long = when (phase(clock)) {
-        ExamPhase.READING -> minOf(readingDeadline, deadline).remainingAt(clock)
-        ExamPhase.ANSWERING -> minOf(answerDeadline, deadline).remainingAt(clock)
-        ExamPhase.FINISHED -> 0
+    fun phaseRemainingMs(clock: ExamClock): Long {
+        if (mode == ExamMode.QUICK) return 0
+        return when (phase(clock)) {
+            ExamPhase.READING -> minOf(readingDeadline, deadline).remainingAt(clock)
+            ExamPhase.ANSWERING -> minOf(answerDeadline, deadline).remainingAt(clock)
+            ExamPhase.FINISHED -> 0
+        }
     }
 
     fun remainingMs(clock: ExamClock): Long =
-        if (completion == null && isSameBoot(clock)) deadline.remainingAt(clock) else 0
+        if (mode == ExamMode.WORD && completion == null && isSameBoot(clock)) deadline.remainingAt(clock) else 0
 
     internal fun isSameBoot(clock: ExamClock): Boolean =
         bootId == clock.bootId && clock.elapsedRealtimeMs >= startedAtElapsedMs

@@ -1,6 +1,7 @@
 package pl.prawko.app.domain
 
 import kotlinx.coroutines.flow.Flow
+import pl.prawko.app.domain.exam.ExamMode
 
 enum class Appearance {
     SYSTEM,
@@ -11,6 +12,7 @@ enum class Appearance {
 data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val appearance: Appearance = Appearance.SYSTEM,
+    val examMode: ExamMode = ExamMode.WORD,
 )
 
 interface PreferencesRepository {
@@ -19,4 +21,6 @@ interface PreferencesRepository {
     suspend fun completeOnboarding()
 
     suspend fun setAppearance(appearance: Appearance)
+
+    suspend fun setExamMode(mode: ExamMode)
 }

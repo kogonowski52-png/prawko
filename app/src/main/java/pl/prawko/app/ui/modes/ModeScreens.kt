@@ -53,7 +53,7 @@ fun ModeSelectionScreen(
             )
             Text(
                 text = "Wybierz tryb",
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.semantics { heading() },
             )
         }
@@ -67,7 +67,7 @@ fun ModeSelectionScreen(
             )
             ModeCard(
                 title = "Egzamin próbny",
-                description = "Symulacja egzaminu teoretycznego z limitem czasu.",
+                description = "Rozwiązuj 32 pytania we własnym tempie lub zgodnie z czasem egzaminu WORD.",
                 icon = PrawkoSymbol.EXAM,
                 onClick = onExam,
                 featured = true,

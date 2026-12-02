@@ -105,13 +105,24 @@ class LocalCatalogNavigationTest {
                     }
                 }
 
-                compose.onNodeWithText("KATALOG TEST · Dane lokalne").assertIsDisplayed()
+                compose.onNodeWithText("KATALOG TEST · Dane lokalne").assertDoesNotExist()
                 compose.onNodeWithText("Ustawienia").performClick()
+                compose.onNodeWithText("Wczytaj lokalny katalog (JSON)").assertDoesNotExist()
+                compose.onNodeWithText("Lokalne paczki multimediów").assertDoesNotExist()
+                compose.onNodeWithText("Narzędzia testowe").assertDoesNotExist()
+                val appVersion = compose.onNodeWithText("· TEST", substring = true).performScrollTo()
+                repeat(6) { appVersion.performClick() }
+                compose.onNodeWithText("Narzędzia testowe").assertDoesNotExist()
+                appVersion.performClick()
+                compose.onNodeWithText("Narzędzia testowe").assertIsDisplayed()
                 compose.onNodeWithText("Brak wczytanego katalogu").assertIsDisplayed()
                 compose.onNodeWithText("Wczytaj lokalny katalog (JSON)").performScrollTo().performClick()
                 awaitText("Pytania w katalogu · 32").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Źródło DEMO · lokalny plik").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Wersja $version · kategoria B").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithContentDescription("Wróć").performClick()
+                awaitText("Kategoria B · 32 pytań").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText(version, substring = true).assertDoesNotExist()
                 compose.onNodeWithText("Start").performClick()
                 compose.onNodeWithText("Nauka pytań").performScrollTo().performClick()
                 awaitText("Rozpocznij naukę").performScrollTo().performClick()
@@ -133,7 +144,7 @@ class LocalCatalogNavigationTest {
                 awaitText("Za mało gotowych pytań").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Brakuje zdjęć lub filmów", substring = true).performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Rozpocznij egzamin").performScrollTo().assertIsNotEnabled()
-                compose.onNodeWithText("KATALOG TEST · Dane lokalne").assertIsDisplayed()
+                compose.onNodeWithText(version, substring = true).assertDoesNotExist()
             }
         } finally {
             database.close()

@@ -36,6 +36,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import java.io.InputStream
 import org.json.JSONArray
+import pl.prawko.app.BuildConfig
 import pl.prawko.app.data.media.MediaFolderImport
 import pl.prawko.app.data.media.MediaDownloader
 import pl.prawko.app.domain.Appearance
@@ -43,6 +44,7 @@ import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.StudyProgressRepository
 import pl.prawko.app.domain.exam.ExamRepository
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.ui.PrawkoUiState
 import pl.prawko.app.ui.components.CatalogModeBanner
 import pl.prawko.app.ui.components.PrawkoIcon
@@ -56,7 +58,7 @@ import pl.prawko.app.ui.progress.ProgressScreen
 import pl.prawko.app.ui.settings.MediaPackScreen
 import pl.prawko.app.ui.settings.MediaFolderScreen
 import pl.prawko.app.ui.settings.MediaDownloadScreen
-import pl.prawko.app.ui.settings.SettingsScreen
+import pl.prawko.app.ui.settings.TestToolsScreen
 
 internal class PrawkoFeatures(
     val questionRepository: QuestionRepository,
@@ -76,6 +78,7 @@ private const val HistoryRoute = "history"
 private const val MediaPacksRoute = "media-packs"
 private const val MediaFolderRoute = "media-packs/folder"
 private const val MediaDownloadRoute = "media-packs/download"
+private const val TestToolsRoute = "test-tools"
 
 private enum class StudyMode(val route: String) {
     STUDY("study"),
@@ -97,6 +100,7 @@ internal fun PrawkoApp(
     onAppearanceChange: (Appearance) -> Unit,
     onErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
+    onExamModeChange: (ExamMode) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val navController = rememberNavController()
@@ -117,10 +121,7 @@ internal fun PrawkoApp(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            when {
-                features.catalogPreviewSettings != null -> CatalogModeBanner("KATALOG TEST · Dane lokalne")
-                features.isDemo -> CatalogModeBanner("DEMO · Dane syntetyczne")
-            }
+            if (features.isDemo) CatalogModeBanner("DEMO · Dane syntetyczne")
         },
         bottomBar = {
             if (preferences?.onboardingCompleted == true && tab != null) {
@@ -166,11 +167,15 @@ internal fun PrawkoApp(
                     )
                 }
                 composable(AppTab.SETTINGS.route) {
-                    SettingsScreen(
+                    SettingsDestination(
                         appearance = preferences.appearance,
                         onAppearanceChange = onAppearanceChange,
-                        onMediaPacks = { navController.navigate(MediaPacksRoute) },
-                        catalogPreview = features.catalogPreviewSettings,
+                        version = state.datasetVersion,
+                        features = features,
+                        appVersion = "${BuildConfig.VERSION_NAME.substringBefore('-')} (${BuildConfig.VERSION_CODE})" +
+                            if (features.catalogPreviewSettings != null) " · TEST" else "",
+                        onDownload = { navController.navigate(MediaDownloadRoute) },
+                        onTestTools = features.catalogPreviewSettings?.let { { navController.navigate(TestToolsRoute) } },
                     )
                 }
                 composable(AppTab.PROGRESS.route) {
@@ -229,6 +234,8 @@ internal fun PrawkoApp(
                         examRepository = features.examRepository,
                         mediaRepository = features.mediaRepository,
                         isDemo = features.isDemo,
+                        preferredMode = preferences.examMode,
+                        onModeSelected = onExamModeChange,
                         onBack = { navController.popBackStack() },
                         onResult = { id ->
                             navController.navigate("result/${Uri.encode(id)}") {
@@ -260,23 +267,31 @@ internal fun PrawkoApp(
                         },
                     )
                 }
-                composable(MediaPacksRoute) {
-                    MediaPackScreen(
-                        datasetVersion = state.datasetVersion,
-                        installMediaPack = features.installMediaPack,
-                        onBack = { navController.popBackStack() },
-                        onBulkImport = features.mediaFolderImport?.let { { navController.navigate(MediaFolderRoute) } },
-                        onDownload = features.mediaDownloader?.takeIf { it.version == state.datasetVersion }
-                            ?.let { { navController.navigate(MediaDownloadRoute) } },
-                    )
-                }
-                features.mediaFolderImport?.let { importer ->
-                    composable(MediaFolderRoute) {
-                        val version = state.datasetVersion
-                        if (version == null) {
-                            MediaPackScreen(null, features.installMediaPack, { navController.popBackStack() })
-                        } else {
-                            MediaFolderScreen(version, importer) { navController.popBackStack() }
+                features.catalogPreviewSettings?.let { catalogSettings ->
+                    composable(TestToolsRoute) {
+                        TestToolsScreen(
+                            catalogSettings = catalogSettings,
+                            downloader = features.mediaDownloader?.takeIf { it.version == state.datasetVersion },
+                            onMediaPacks = { navController.navigate(MediaPacksRoute) },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(MediaPacksRoute) {
+                        MediaPackScreen(
+                            datasetVersion = state.datasetVersion,
+                            installMediaPack = features.installMediaPack,
+                            onBack = { navController.popBackStack() },
+                            onBulkImport = features.mediaFolderImport?.let { { navController.navigate(MediaFolderRoute) } },
+                        )
+                    }
+                    features.mediaFolderImport?.let { importer ->
+                        composable(MediaFolderRoute) {
+                            val version = state.datasetVersion
+                            if (version == null) {
+                                MediaPackScreen(null, features.installMediaPack, { navController.popBackStack() })
+                            } else {
+                                MediaFolderScreen(version, importer) { navController.popBackStack() }
+                            }
                         }
                     }
                 }
@@ -285,7 +300,7 @@ internal fun PrawkoApp(
                         if (state.datasetVersion == downloader.version) {
                             MediaDownloadScreen(downloader) { navController.popBackStack() }
                         } else {
-                            MediaPackScreen(state.datasetVersion, features.installMediaPack, { navController.popBackStack() })
+                            LaunchedEffect(Unit) { navController.popBackStack() }
                         }
                     }
                 }

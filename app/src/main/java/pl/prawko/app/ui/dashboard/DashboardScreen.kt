@@ -65,7 +65,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(8.dp))
@@ -160,7 +160,7 @@ private fun ExamCard(availability: QuestionAvailability, onClick: () -> Unit) {
                     Text(
                         when (availability) {
                             QuestionAvailability.UNAVAILABLE -> "Baza pytań jest jeszcze niedostępna."
-                            QuestionAvailability.AVAILABLE -> "32 pytania · do 25 minut"
+                            QuestionAvailability.AVAILABLE -> "32 pytania · dwa tryby"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = PrawkoPalette.HeroMuted,

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.domain.UserPreferences
+import pl.prawko.app.domain.exam.ExamMode
 
 internal val Context.prawkoPreferences by preferencesDataStore(name = "prawko_preferences")
 
@@ -30,6 +31,7 @@ internal class DataStorePreferencesRepository(
                 onboardingCompleted = stored[OnboardingCompleted] ?: false,
                 appearance = Appearance.entries.firstOrNull { it.name == stored[AppearanceMode] }
                     ?: Appearance.SYSTEM,
+                examMode = ExamMode.entries.firstOrNull { it.name == stored[LastExamMode] } ?: ExamMode.WORD,
             )
         }
 
@@ -41,8 +43,13 @@ internal class DataStorePreferencesRepository(
         dataStore.edit { stored -> stored[AppearanceMode] = appearance.name }
     }
 
+    override suspend fun setExamMode(mode: ExamMode) {
+        dataStore.edit { stored -> stored[LastExamMode] = mode.name }
+    }
+
     private companion object {
         val OnboardingCompleted = booleanPreferencesKey("onboarding_completed")
         val AppearanceMode = stringPreferencesKey("appearance")
+        val LastExamMode = stringPreferencesKey("exam_mode")
     }
 }

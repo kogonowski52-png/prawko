@@ -51,6 +51,7 @@ import pl.prawko.app.domain.QuestionMediaReference
 import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamDrawResult
 import pl.prawko.app.domain.exam.ExamEngine
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamSession
 import pl.prawko.app.ui.components.CatalogModeBanner
 import pl.prawko.app.ui.theme.PrawkoTheme
@@ -170,6 +171,36 @@ class RunningExamTest {
         compose.onNodeWithText("Pytanie 21 z 32").assertIsDisplayed()
         compose.onNodeWithText("Zatwierdź i dalej").assertIsDisplayed().assertIsEnabled()
         saveScreenshot("exam-light-432-specialist-font-13")
+    }
+
+    @Test
+    fun quickExamShowsAnswersAndNextImmediatelyWithoutSkipDialog() {
+        val (deck, questions) = demoExam()
+        val clock = clockAt(0)
+        var session by mutableStateOf(deck.copy(mode = ExamMode.QUICK))
+        compose.setContent {
+            PrawkoTheme {
+                RunningExam(
+                    state = session.runningAt(0, questions),
+                    mediaRepository = EmptyMedia,
+                    onLeave = {},
+                    onChoose = { id, choice -> session = ExamEngine.choose(session, id, choice, clock) },
+                    onSubmit = { id -> session = ExamEngine.submit(session, id, clock) },
+                    onMediaUnavailable = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Pytanie 1 z 32").assertIsDisplayed()
+        compose.onNodeWithText("TAK").assertIsEnabled().performClick().assertIsSelected()
+        compose.onNodeWithText("NIE").assertIsEnabled().performClick().assertIsSelected()
+        compose.onNodeWithText("Następne pytanie").assertIsEnabled().performClick()
+        compose.onNodeWithText("Pytanie 2 z 32").assertIsDisplayed()
+        compose.onNodeWithText("Następne pytanie").assertIsEnabled().performClick()
+        compose.onNodeWithText("Pytanie 3 z 32").assertIsDisplayed()
+        compose.onNodeWithText("Pominąć pytanie?").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(AnswerChoice.NO, null), session.answers.map { it.choice })
+        }
     }
 
     private fun saveScreenshot(name: String) {

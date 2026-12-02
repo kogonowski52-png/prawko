@@ -137,7 +137,7 @@ private fun LocalCatalogImportResult.message(): String = when (this) {
     LocalCatalogImportResult.Failure.WRONG_CATEGORY -> "Ta aplikacja testowa obsługuje katalogi kategorii B."
     LocalCatalogImportResult.Failure.WRONG_SOURCE -> "Wybierz katalog testowy zapisany przez importer ze źródłem DEMO."
     LocalCatalogImportResult.Failure.VERSION_CONFLICT ->
-        "Katalog o tej wersji ma inną zawartość. Wygeneruj plik z nową wersją albo wyczyść dane Prawko Katalog TEST."
+        "Istnieje już katalog o tej wersji i innej zawartości. Wygeneruj plik z nową wersją, aby zachować zapisane dane."
     LocalCatalogImportResult.Failure.DATABASE_ERROR -> "Nie udało się zapisać katalogu na telefonie."
 }
 

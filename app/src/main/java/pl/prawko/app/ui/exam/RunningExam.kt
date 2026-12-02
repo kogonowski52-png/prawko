@@ -48,12 +48,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionType
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamPhase
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.components.AnswerChoices
@@ -74,6 +72,7 @@ internal fun RunningExam(
 ) {
     val (session, question, clock) = state
     val phase = session.phase(clock)
+    val timed = session.mode == ExamMode.WORD
     val answering = phase == ExamPhase.ANSWERING
     val specialist = question.type == QuestionType.SPECIALIST
     var confirmSkip by rememberSaveable(session.id, question.id) { mutableStateOf(false) }
@@ -94,16 +93,16 @@ internal fun RunningExam(
 
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
         Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ExamProgressHeader(
                 position = session.currentIndex + 1,
                 count = session.questions.size,
-                time = examClockText(session.remainingMs(clock)),
+                time = if (timed) examClockText(session.remainingMs(clock)) else null,
                 onLeave = onLeave,
             )
-            ExamPhaseStatus(phase, examClockText(session.phaseRemainingMs(clock)))
+            if (timed) ExamPhaseStatus(phase, examClockText(session.phaseRemainingMs(clock)))
         }
 
         key(session.id, question.id) {
@@ -112,7 +111,7 @@ internal fun RunningExam(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -130,21 +129,22 @@ internal fun RunningExam(
                     Text(
                         question.prompt,
                         modifier = Modifier.alpha(opacity).semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                     )
                 }
-                val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-                if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
-                    val elapsed = (clock.elapsedRealtimeMs - session.questionStartedAtElapsedMs).coerceAtLeast(0)
-                    QuestionMediaContent(
-                        question = question,
-                        repository = mediaRepository,
-                        controls = false,
-                        playing = phase == ExamPhase.READING || specialist && answering,
-                        videoStartPositionMs = if (specialist) elapsed else elapsed.coerceAtMost(ExamRules.BASIC_READING_TIME_MS),
-                        onUnavailable = { onMediaUnavailable(question.id) },
-                    )
-                }
+                val elapsed = (clock.elapsedRealtimeMs - session.questionStartedAtElapsedMs).coerceAtLeast(0)
+                QuestionMediaContent(
+                    question = question,
+                    repository = mediaRepository,
+                    controls = !timed,
+                    playing = timed && (phase == ExamPhase.READING || specialist && answering),
+                    videoStartPositionMs = when {
+                        !timed -> 0
+                        specialist -> elapsed
+                        else -> elapsed.coerceAtMost(ExamRules.BASIC_READING_TIME_MS)
+                    },
+                    onUnavailable = { onMediaUnavailable(question.id) },
+                )
                 AnimatedVisibility(
                     visible = answering,
                     enter = fadeIn(tween(150)),
@@ -170,7 +170,8 @@ internal fun RunningExam(
                 hasChoice = choice != null,
                 lastQuestion = session.currentIndex == session.questions.lastIndex,
                 enabled = !submitting && !savingChoice,
-                onAction = { if (choice == null) confirmSkip = true else submit() },
+                quick = !timed,
+                onAction = { if (timed && choice == null) confirmSkip = true else submit() },
             )
         }
     }
@@ -194,7 +195,7 @@ internal fun RunningExam(
 }
 
 @Composable
-private fun ExamProgressHeader(position: Int, count: Int, time: String, onLeave: () -> Unit) {
+private fun ExamProgressHeader(position: Int, count: Int, time: String?, onLeave: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -210,21 +211,22 @@ private fun ExamProgressHeader(position: Int, count: Int, time: String, onLeave:
                 ) {
                     PrawkoIcon(PrawkoSymbol.ARROW_LEFT, Modifier.size(21.dp), contentDescription = "Opuść egzamin")
                 }
-                Text(
-                    "Pytanie $position z $count",
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Column(
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = "Czas egzaminu $time" },
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    Text("Czas egzaminu", style = MaterialTheme.typography.labelSmall, color = PrawkoPalette.HeroMuted)
-                    Text(
-                        time,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        color = PrawkoPalette.Mint,
-                    )
+                Column(Modifier.weight(1f)) {
+                    Text("Pytanie $position z $count", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    if (time == null) Text(ExamMode.QUICK.title, color = PrawkoPalette.HeroMuted, style = MaterialTheme.typography.labelSmall)
+                }
+                if (time != null) {
+                    Column(
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = "Czas egzaminu $time" },
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        Text("Czas egzaminu", style = MaterialTheme.typography.labelSmall, color = PrawkoPalette.HeroMuted)
+                        Text(
+                            time,
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = PrawkoPalette.Mint,
+                        )
+                    }
                 }
             }
             LinearProgressIndicator(
@@ -279,15 +281,21 @@ private fun ExamActionBar(
     hasChoice: Boolean,
     lastQuestion: Boolean,
     enabled: Boolean,
+    quick: Boolean,
     onAction: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                if (hasChoice) {
+                if (quick || hasChoice) {
                     PrawkoPrimaryButton(
-                        text = if (lastQuestion) "Zatwierdź i zakończ" else "Zatwierdź i dalej",
+                        text = when {
+                            quick && lastQuestion -> "Zakończ egzamin"
+                            quick -> "Następne pytanie"
+                            lastQuestion -> "Zatwierdź i zakończ"
+                            else -> "Zatwierdź i dalej"
+                        },
                         onClick = onAction,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = enabled,

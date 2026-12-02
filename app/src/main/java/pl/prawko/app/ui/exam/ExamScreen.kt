@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +25,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -51,6 +55,7 @@ import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.exam.ExamRepository
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSymbol
@@ -66,6 +71,8 @@ fun ExamScreen(
     onResult: (String) -> Unit,
     modifier: Modifier = Modifier,
     category: LicenseCategory = LicenseCategory.B,
+    preferredMode: ExamMode = ExamMode.WORD,
+    onModeSelected: (ExamMode) -> Unit = {},
 ) {
     val application = LocalContext.current.applicationContext
     val factory = remember(questionRepository, examRepository, mediaRepository, category, application) {
@@ -84,6 +91,7 @@ fun ExamScreen(
     }
     val viewModel: ExamViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var mode by rememberSaveable { mutableStateOf(preferredMode) }
     val completed = state as? ExamScreenState.Result
     LaunchedEffect(completed?.sessionId) {
         completed?.let { onResult(it.sessionId) }
@@ -96,12 +104,17 @@ fun ExamScreen(
         isDemo = isDemo,
         onBack = onBack,
         onRetry = viewModel::refresh,
-        onStart = viewModel::start,
+        onStart = { viewModel.start(mode) },
         onChoose = viewModel::choose,
         onSubmit = viewModel::submit,
         onAbandon = viewModel::abandon,
         onMediaUnavailable = viewModel::mediaUnavailable,
         modifier = modifier,
+        mode = mode,
+        onModeSelected = {
+            mode = it
+            onModeSelected(it)
+        },
     )
 }
 
@@ -119,6 +132,8 @@ internal fun ExamContent(
     onAbandon: () -> Unit,
     onMediaUnavailable: (String) -> Unit,
     modifier: Modifier = Modifier,
+    mode: ExamMode = ExamMode.WORD,
+    onModeSelected: (ExamMode) -> Unit = {},
 ) {
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val running = state as? ExamScreenState.Running
@@ -141,6 +156,8 @@ internal fun ExamContent(
                 onBack = onBack,
                 onRetry = onRetry,
                 onStart = onStart,
+                mode = mode,
+                onModeSelected = onModeSelected,
             )
         }
     }
@@ -151,7 +168,11 @@ internal fun ExamContent(
             title = { Text("Opuścić egzamin?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Po wyjściu czas będzie płynął dalej. Tę samą próbę możesz wznowić z ekranu egzaminu.")
+                    Text(if (running.session.mode == ExamMode.WORD) {
+                        "Po wyjściu czas będzie płynął dalej. Próbę możesz wznowić z ekranu egzaminu."
+                    } else {
+                        "Twoje odpowiedzi są zapisane. Próbę możesz wznowić z ekranu egzaminu."
+                    })
                     TextButton(
                         onClick = {
                             confirmLeave = false
@@ -185,6 +206,8 @@ private fun ExamOverview(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onStart: () -> Unit,
+    mode: ExamMode,
+    onModeSelected: (ExamMode) -> Unit,
 ) {
     Column(
         Modifier
@@ -198,10 +221,7 @@ private fun ExamOverview(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ExamHeading(if (isDemo) "Egzamin DEMO" else "Egzamin próbny")
             Text(
-                text = when (state) {
-                    is ExamScreenState.Intro -> "Kategoria ${category.name} · Katalog ${state.datasetVersion}"
-                    else -> "Kategoria ${category.name}"
-                },
+                text = "Kategoria ${category.name}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -221,7 +241,7 @@ private fun ExamOverview(
                 Text("Spróbuj ponownie. Zatwierdzone odpowiedzi są zapisywane w trakcie próby.")
                 TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.Start)) { Text("Spróbuj ponownie") }
             }
-            is ExamScreenState.Intro -> ExamPlan(state, onRetry, onStart)
+            is ExamScreenState.Intro -> ExamPlan(state, mode, onModeSelected, onRetry, onStart)
             is ExamScreenState.Result -> ExamNotice("Wynik zapisany") {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             }
@@ -231,7 +251,13 @@ private fun ExamOverview(
 }
 
 @Composable
-private fun ExamPlan(state: ExamScreenState.Intro, onRetry: () -> Unit, onStart: () -> Unit) {
+private fun ExamPlan(
+    state: ExamScreenState.Intro,
+    mode: ExamMode,
+    onModeSelected: (ExamMode) -> Unit,
+    onRetry: () -> Unit,
+    onStart: () -> Unit,
+) {
     Surface(
         color = PrawkoPalette.Hero,
         contentColor = Color.White,
@@ -242,20 +268,31 @@ private fun ExamPlan(state: ExamScreenState.Intro, onRetry: () -> Unit, onStart:
             PrawkoIcon(PrawkoSymbol.EXAM, tint = PrawkoPalette.Mint)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ExamMetric(ExamRules.QUESTION_COUNT.toString(), "pytania", Modifier.weight(1f))
-                ExamMetric((ExamRules.TOTAL_TIME_MS / 60_000).toString(), "minut", Modifier.weight(1f))
                 ExamMetric("${ExamRules.PASS_SCORE}/${ExamRules.MAX_SCORE}", "próg punktów", Modifier.weight(1.25f))
             }
         }
     }
     if (state.shortages.isEmpty()) {
-        ExamNotice("Przed rozpoczęciem") {
-            Text("Na pytanie podstawowe masz 20 sekund na zapoznanie się z treścią i 15 sekund na odpowiedź. Na specjalistyczne masz 50 sekund.")
-            Text("Po zatwierdzeniu przejdziesz dalej. Do poprzednich pytań nie można wrócić.")
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Wybierz tryb", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            ExamModeOption(
+                ExamMode.QUICK,
+                "Odpowiedzi dostępne od razu. Rozwiązuj pytania we własnym tempie.",
+                mode,
+                onModeSelected,
+            )
+            ExamModeOption(
+                ExamMode.WORD,
+                "Symulacja do 25 min. Pytania podstawowe: 20 s na zapoznanie się i 15 s na odpowiedź. Specjalistyczne: 50 s.",
+                mode,
+                onModeSelected,
+            )
         }
+        Text("Po przejściu dalej odpowiedź zostaje zapisana.", style = MaterialTheme.typography.bodySmall)
     } else {
         ExamNotice("Za mało gotowych pytań") {
             if (state.shortages.any { it.unavailableMedia > 0 }) {
-                Text("Brakuje zdjęć lub filmów do skompletowania pytań. Sprawdź paczki multimediów w Ustawieniach.")
+                Text("Brakuje zdjęć lub filmów do skompletowania pytań. Sprawdź Multimedia offline w Ustawieniach.")
             } else {
                 Text("Egzamin uruchomi się, gdy katalog będzie zawierał wystarczającą liczbę pytań w poniższych grupach.")
             }
@@ -295,6 +332,37 @@ private fun ExamPlan(state: ExamScreenState.Intro, onRetry: () -> Unit, onStart:
 }
 
 @Composable
+private fun ExamModeOption(mode: ExamMode, details: String, selected: ExamMode, onSelect: (ExamMode) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val checked = mode == selected
+    Surface(
+        color = if (checked) colors.secondaryContainer else colors.surface,
+        contentColor = if (checked) colors.onSecondaryContainer else colors.onSurface,
+        border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.selectable(checked, role = Role.RadioButton, onClick = { onSelect(mode) }).padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(mode.title, style = MaterialTheme.typography.titleMedium)
+                Text(details, style = MaterialTheme.typography.bodySmall)
+            }
+            RadioButton(selected = checked, onClick = null)
+        }
+    }
+}
+
+internal val ExamMode.title: String
+    get() = when (this) {
+        ExamMode.QUICK -> "Szybki egzamin"
+        ExamMode.WORD -> "Egzamin jak w WORD"
+    }
+
+@Composable
 private fun ExamMetric(value: String, label: String, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value, style = MaterialTheme.typography.headlineSmall, color = PrawkoPalette.Mint)
@@ -315,7 +383,7 @@ private fun ExamToolbar(onBack: () -> Unit) {
 private fun ExamHeading(title: String) {
     Text(
         title,
-        style = MaterialTheme.typography.headlineLarge,
+        style = MaterialTheme.typography.headlineMedium,
         modifier = Modifier.semantics { heading() },
     )
 }

@@ -1,5 +1,6 @@
 package pl.prawko.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -10,6 +11,7 @@ import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.exam.ExamCompletion
+import pl.prawko.app.domain.exam.ExamMode
 
 @Entity(
     tableName = "exam_attempts",
@@ -30,6 +32,7 @@ internal data class ExamAttemptEntity(
     val completion: ExamCompletion?,
     val completedAtEpochMs: Long?,
     val activeSlot: Int?,
+    @ColumnInfo(defaultValue = "WORD") val mode: ExamMode,
 )
 
 @Entity(

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.flow
 import pl.prawko.app.data.importing.installBundledCatalog
 import pl.prawko.app.data.local.MIGRATION_1_2
 import pl.prawko.app.data.local.MIGRATION_2_3
+import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.media.LocalMediaRepository
@@ -27,7 +28,7 @@ class AppContainer(context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database by lazy {
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, "prawko.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
     private val catalogInitialization by lazy {

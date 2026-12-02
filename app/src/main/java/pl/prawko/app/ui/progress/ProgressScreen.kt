@@ -46,6 +46,7 @@ import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamHistoryItem
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.ui.exam.title
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSectionLabel
@@ -260,7 +261,7 @@ private fun HistoryCard(attempt: ExamHistoryItem, onClick: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = "Kat. ${session.category.name} · $date",
+                    text = "${session.mode.title} · $date",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

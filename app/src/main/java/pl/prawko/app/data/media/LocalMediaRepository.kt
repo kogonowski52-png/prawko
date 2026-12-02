@@ -93,6 +93,10 @@ class LocalMediaRepository(context: Context) : MediaRepository {
 
     internal fun availableSpace(): Long = storage.availableBytes()
 
+    internal suspend fun presentPacks(version: String, expected: Map<String, String?>): Int = withContext(Dispatchers.IO) {
+        storage.presentPacks(version, expected)
+    }
+
     internal suspend fun recoverInterruptedInstallations(datasetVersion: String) = withContext(Dispatchers.IO) {
         installLock.withLock { storage.recoverInterruptedInstallations(datasetVersion) }
     }

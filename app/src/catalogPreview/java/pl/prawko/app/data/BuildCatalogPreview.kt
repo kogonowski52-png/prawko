@@ -55,6 +55,7 @@ internal fun createMediaDownloader(context: Context, media: LocalMediaRepository
         transport = transport,
         network = connection,
         media = media,
+        hostedPackCount = 60,
     )
 }
 

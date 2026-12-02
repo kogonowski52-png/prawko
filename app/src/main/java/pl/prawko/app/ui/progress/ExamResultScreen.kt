@@ -51,6 +51,7 @@ import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.ui.exam.title
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSectionLabel
@@ -223,7 +224,7 @@ private fun ResultSummary(review: ExamReview) {
                     Text(reason, color = PrawkoPalette.HeroMuted, style = MaterialTheme.typography.bodyMedium)
                 }
                 Text(
-                    "Kategoria ${session.category.name} · $date",
+                    "${session.mode.title} · kat. ${session.category.name} · $date",
                     color = PrawkoPalette.HeroMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )

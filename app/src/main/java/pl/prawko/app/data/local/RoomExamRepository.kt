@@ -65,6 +65,7 @@ internal class RoomExamRepository(private val database: PrawkoDatabase) : ExamRe
     private fun checkTransition(previous: ExamSession, session: ExamSession) {
         require(session.id == previous.id && session.datasetVersion == previous.datasetVersion)
         require(session.category == previous.category && session.questions == previous.questions)
+        require(session.mode == previous.mode)
         require(session.bootId == previous.bootId && session.startedAtElapsedMs == previous.startedAtElapsedMs)
         require(session.startedAtEpochMs == previous.startedAtEpochMs)
         require((session.completion == null) == (session.completedAtEpochMs == null))
@@ -86,6 +87,7 @@ private fun ExamSession.toEntity() = ExamAttemptEntity(
     completion = completion,
     completedAtEpochMs = completedAtEpochMs,
     activeSlot = if (completion == null) 1 else null,
+    mode = mode,
 )
 
 private fun ExamAttemptWithQuestions.toSession(): ExamSession {
@@ -103,5 +105,6 @@ private fun ExamAttemptWithQuestions.toSession(): ExamSession {
         selection = attempt.selection,
         completion = attempt.completion,
         completedAtEpochMs = attempt.completedAtEpochMs,
+        mode = attempt.mode,
     )
 }

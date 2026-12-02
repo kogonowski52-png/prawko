@@ -27,7 +27,7 @@ Nauka kategorii B oferuje kolejność losową lub według identyfikatorów, filt
 
 Egzamin próbny losuje 32 różne pytania w sześciu koszykach punktowych. Przebieg i zegar są odtwarzane z Room po powrocie do próby. Postęp pokazuje statystyki nauki i historię egzaminów. Z wyniku można przejść do powtórki błędów z tej samej wersji katalogu. [Zasady egzaminu opisane w etapie 2](docs/etap-2-nauka-egzamin.md).
 
-Standardowa kompilacja wyświetla stan braku danych, dopóki nie udostępnisz zweryfikowanego katalogu. APK może zawierać tekst katalogu. Zdjęcia i filmy instaluje się osobno przez **Ustawienia → Paczki multimediów**. [Instrukcja importu katalogu i przygotowania mediów](docs/import-katalog-072026.md).
+Standardowa kompilacja wyświetla stan braku danych, dopóki nie udostępnisz zweryfikowanego katalogu. APK może zawierać tekst katalogu. Lokalne paczki zdjęć i filmów można sprawdzić w narzędziach wydania TEST. [Instrukcja importu katalogu i przygotowania mediów](docs/import-katalog-072026.md)
 
 ## Uruchomienie
 
@@ -69,14 +69,16 @@ Jeśli masz już zainstalowaną pierwszą wersję Katalog TEST, skorzystaj z ins
 1. Zaloguj się na GitHubie, otwórz najnowsze udane uruchomienie z gałęzi `main` i w sekcji **Artifacts** pobierz `prawko-katalog-test-apk`. [Android Katalog TEST APK](https://github.com/kogonowski52-png/prawko/actions/workflows/android-catalog-test.yml)
 2. Rozpakuj pobrane archiwum i zainstaluj `app-debug.apk` na telefonie. Jeśli Android poprosi o zgodę na instalację z tego źródła, udziel jej aplikacji, z której otwierasz APK. **Prawko Katalog TEST 2027** instaluje się obok **Prawko DEMO**.
 3. Skopiuj swój `questions.json` do folderu **Pobrane** na telefonie. Dla katalogu z lipca 2026 r. jest to plik z folderu `C:\Prawko\prawko\local-data\review-2026-07-B-media-4\`.
-4. Otwórz **Prawko Katalog TEST**. Przejdź do **Ustawienia → Wczytaj lokalny katalog (JSON)** i wybierz plik w systemowym oknie Androida.
-5. Sprawdź wersję i liczbę pytań w Ustawieniach. Dla przygotowanego katalogu oczekiwane wartości to `DEMO-2026-07-B` i **2128**. Przejdź do **Start → Nauka pytań**.
+4. Otwórz **Prawko Katalog TEST 2027 → Ustawienia → O aplikacji**. Dotknij wiersza **Wersja** siedem razy, aby otworzyć **Narzędzia testowe**. Użyj **Wczytaj lokalny katalog (JSON)** i wskaż plik.
+5. W ustawieniach sprawdź liczbę pytań i przejdź do **Start → Nauka pytań**. Jeśli aktualizujesz aplikację z gotowym katalogiem, od razu przejdź do nauki.
 
 Importer przyjmuje katalog kategorii B zapisany przez importer Prawko ze źródłem `DEMO`, w formacie JSON do 32 MiB. Dane i postęp są przechowywane w prywatnej bazie Room aplikacji testowej. Ponowny wybór tego samego pliku aktywuje zapisaną wersję. Przy zmianie zawartości wygeneruj katalog z inną wartością `--dataset-version`, aby zachować historię poprzedniego zestawu.
 
 W nauce przy pytaniach bez wymaganych mediów zobaczysz informację o brakującym zdjęciu lub filmie. Egzamin pomija takie pytania i wymaga odpowiedniej liczby dostępnych pytań w każdym koszyku. Katalog bez przygotowanych ścieżek do mediów pozwala przeglądać tekst pytań. Do odtwarzania zdjęć i filmów potrzebny jest katalog z przygotowanymi ścieżkami i odpowiadająca mu paczka ZIP. [Przygotowanie i instalacja paczek multimediów](docs/import-katalog-072026.md)
 
-Dla wersji `DEMO-2026-07-B-MEDIA-2` multimedia można pobrać przez HTTPS w **Ustawienia → Paczki multimediów → Pobierz multimedia**. [Instrukcja pobierania na Samsungu](docs/etap-8-pobieranie-multimediow-https.md#instalacja-na-samsungu)
+Dla wersji `DEMO-2026-07-B-MEDIA-2` multimedia można pobrać przez HTTPS w **Ustawienia → Multimedia offline**. Jeśli zestaw jest zapisany, ustawienia pokazują **Multimedia offline — gotowe**. [Instrukcja pobierania na Samsungu](docs/etap-8-pobieranie-multimediow-https.md#instalacja-na-samsungu)
+
+W **Egzaminie próbnym** wybierz **Szybki egzamin**, aby odpowiadać od razu we własnym tempie, albo **Egzamin jak w WORD**, aby ćwiczyć z limitami czasu. Oba tryby mają 32 pytania i próg zaliczenia 68 z 74 punktów.
 
 Lokalna kompilacja i testy wariantu testowego
 
