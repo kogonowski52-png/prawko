@@ -54,6 +54,8 @@ Zewnętrzna weryfikacja przez część narzędzi/agenta może być niemożliwa (
 
 ## Instalacja na Samsungu
 
+Jeśli masz już wersję TEST z pobranymi mediami, skorzystaj z instrukcji przeniesienia przy przejściu na **Prawko Katalog TEST 2027**. [Aktualizacje i przeniesienie danych](etap-9-aktualizacje-katalog-test.md)
+
 1. Pobierz `prawko-katalog-test-apk` z udanego uruchomienia na `main`. Rozpakuj archiwum i zainstaluj `app-debug.apk`. [Android Katalog TEST APK](https://github.com/kogonowski52-png/prawko/actions/workflows/android-catalog-test.yml)
 2. W aplikacji wejdź w **Ustawienia → Wczytaj lokalny katalog (JSON)** i wybierz `questions.json` z folderu Windows `review-2026-07-B-media-ready-v2`. Sprawdź **DEMO-2026-07-B-MEDIA-2** i **2128 pytań**. Jeśli taki katalog jest już aktywny, przejdź dalej.
 3. Otwórz **Ustawienia → Paczki multimediów → Pobierz multimedia**. Jeżeli APK poprosi o spis, skopiuj z Windowsa na telefon oryginalny `SHA256SUMS` z `packs-2026-07-B-media-ready-v2`. Wskaż go przyciskiem **Wybierz oryginalny SHA256SUMS**. To jednorazowy wybór pliku o wielkości około 6 KiB. Aplikacja zapamięta jego SHA-256 i porówna z nim spis pobrany z serwera.

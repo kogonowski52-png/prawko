@@ -62,8 +62,12 @@ Testy JVM obejmują limity czasu, koszyki, wznowienie, cały przebieg egzaminu z
 
 ### Prawko Katalog TEST na Samsungu
 
+Wersja **Prawko Katalog TEST 2027** z trwałym podpisem ma identyfikator `pl.prawko.app.catalogtest`. Dane z pierwszej wersji TEST można przenieść po USB przed rozpoczęciem korzystania z nowej. [Podpisywanie, przeniesienie danych i aktualizacje](docs/etap-9-aktualizacje-katalog-test.md)
+
+Jeśli masz już zainstalowaną pierwszą wersję Katalog TEST, skorzystaj z instrukcji przeniesienia. Poniższe kroki dotyczą instalacji i pierwszego wczytania katalogu.
+
 1. Zaloguj się na GitHubie, otwórz najnowsze udane uruchomienie z gałęzi `main` i w sekcji **Artifacts** pobierz `prawko-katalog-test-apk`. [Android Katalog TEST APK](https://github.com/kogonowski52-png/prawko/actions/workflows/android-catalog-test.yml)
-2. Rozpakuj pobrane archiwum i zainstaluj `app-debug.apk` na telefonie. Jeśli Android poprosi o zgodę na instalację z tego źródła, udziel jej aplikacji, z której otwierasz APK. **Prawko Katalog TEST** ma identyfikator `pl.prawko.app.preview` i instaluje się obok **Prawko DEMO**.
+2. Rozpakuj pobrane archiwum i zainstaluj `app-debug.apk` na telefonie. Jeśli Android poprosi o zgodę na instalację z tego źródła, udziel jej aplikacji, z której otwierasz APK. **Prawko Katalog TEST 2027** instaluje się obok **Prawko DEMO**.
 3. Skopiuj swój `questions.json` do folderu **Pobrane** na telefonie. Dla katalogu z lipca 2026 r. jest to plik z folderu `C:\Prawko\prawko\local-data\review-2026-07-B-media-4\`.
 4. Otwórz **Prawko Katalog TEST**. Przejdź do **Ustawienia → Wczytaj lokalny katalog (JSON)** i wybierz plik w systemowym oknie Androida.
 5. Sprawdź wersję i liczbę pytań w Ustawieniach. Dla przygotowanego katalogu oczekiwane wartości to `DEMO-2026-07-B` i **2128**. Przejdź do **Start → Nauka pytań**.

@@ -9,7 +9,11 @@ plugins {
 }
 
 val demoMode = providers.gradleProperty("prawkoDemo").map(String::toBooleanStrict).getOrElse(false)
-val previewMode = providers.gradleProperty("prawkoLocalPreview").map(String::toBooleanStrict).getOrElse(false)
+val stablePreview = providers.gradleProperty("prawkoStablePreview").map(String::toBooleanStrict).getOrElse(false)
+val previewMode = stablePreview || providers.gradleProperty("prawkoLocalPreview").map(String::toBooleanStrict).getOrElse(false)
+val stableVersionCode = providers.gradleProperty("prawkoPreviewVersionCode").map(String::toInt)
+    .map { code -> code.also { require(it in 1..2_100_000_000) { "Invalid prawkoPreviewVersionCode" } } }
+    .orElse(1)
 val catalogPath = providers.gradleProperty("prawkoCatalogDir").orNull
 val mediaIndexSha = providers.gradleProperty("prawkoMediaIndexSha256")
     .orElse(providers.environmentVariable("PRAWKO_MEDIA_INDEX_SHA256"))
@@ -47,10 +51,11 @@ android {
                 manifestPlaceholders["appLabel"] = "@string/app_name_demo"
             }
             if (previewMode) {
-                applicationIdSuffix = ".preview"
+                applicationIdSuffix = if (stablePreview) ".catalogtest" else ".preview"
                 versionNameSuffix = "-Katalog-TEST"
-                resValue("string", "app_name", "Prawko Katalog TEST")
+                resValue("string", "app_name", if (stablePreview) "Prawko Katalog TEST 2027" else "Prawko Katalog TEST")
                 buildConfigField("String", "PRAWKO_MEDIA_INDEX_SHA256", "\"$mediaIndexSha\"")
+                if (stablePreview) signingConfig = null
             }
         }
     }
@@ -74,6 +79,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+if (stablePreview) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { output -> output.versionCode.set(stableVersionCode) }
     }
 }
 

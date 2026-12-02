@@ -19,6 +19,8 @@ captures/
 # Secrets and signing keys
 *.jks
 *.keystore
+*.p12
+catalog-test-signing.json
 .env
 .env.*
 

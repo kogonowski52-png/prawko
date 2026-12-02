@@ -10,6 +10,8 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - "gradle/**"
+      - "tools/sign_catalog_test.py"
+      - "tools/migrate_catalog_test.py"
       - ".github/workflows/android-catalog-test.yml"
 
 permissions:
@@ -42,23 +44,41 @@ jobs:
       - name: Install Android SDK platform
         run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
-      - name: Assemble catalog preview APK
+      - name: Assemble updateable catalog APK
         env:
           PRAWKO_MEDIA_INDEX_SHA256: ${{ vars.PRAWKO_MEDIA_INDEX_SHA256 }}
-        run: bash ./gradlew --no-daemon :app:assembleDebug -PprawkoLocalPreview=true
+        run: bash ./gradlew --no-daemon :app:assembleDebug -PprawkoStablePreview=true -PprawkoPreviewVersionCode="$GITHUB_RUN_NUMBER"
 
       - name: Check that the APK contains no catalog assets
         run: |
-          unzip -Z1 app/build/outputs/apk/debug/app-debug.apk > apk-files.txt
+          unzip -Z1 app/build/outputs/apk/debug/app-debug-unsigned.apk > apk-files.txt
           if grep '^assets/catalog/' apk-files.txt; then
             echo "::error::Unexpected bundled catalog in the preview APK"
             exit 1
           fi
 
-      - name: Upload catalog preview APK
+      - name: Package catalog APK and migration tool
+        id: package
+        env:
+          PRAWKO_CATALOG_TEST_SIGNING: ${{ secrets.PRAWKO_CATALOG_TEST_SIGNING }}
+        run: |
+          unsigned=app/build/outputs/apk/debug/app-debug-unsigned.apk
+          output="$RUNNER_TEMP/prawko-catalog-test"
+          mkdir -p "$output"
+          cp tools/migrate_catalog_test.py "$output/"
+          if [[ -n "$PRAWKO_CATALOG_TEST_SIGNING" ]]; then
+            python3 tools/sign_catalog_test.py sign "$unsigned" --from-environment --output "$output/app-debug.apk"
+            echo 'name=prawko-katalog-test-apk' >> "$GITHUB_OUTPUT"
+          else
+            cp "$unsigned" tools/sign_catalog_test.py "$output/"
+            echo 'name=prawko-katalog-test-do-podpisania' >> "$GITHUB_OUTPUT"
+            echo '::notice::Configure PRAWKO_CATALOG_TEST_SIGNING to publish the installable APK.'
+          fi
+
+      - name: Upload catalog APK
         uses: actions/upload-artifact@v4
         with:
-          name: prawko-katalog-test-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ runner.temp }}/prawko-catalog-test/
           if-no-files-found: error
           retention-days: 7
