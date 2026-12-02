@@ -40,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import pl.prawko.app.data.media.MediaSpaceException
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
@@ -51,6 +52,7 @@ internal fun MediaPackScreen(
     datasetVersion: String?,
     installMediaPack: suspend (String, InputStream, String) -> Int,
     onBack: () -> Unit,
+    onBulkImport: (() -> Unit)? = null,
 ) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -77,7 +79,11 @@ internal fun MediaPackScreen(
                 } catch (error: Exception) {
                     Log.w("PrawkoMedia", "Nie udało się zainstalować paczki.", error)
                     failed = true
-                    feedback = "Sprawdź sumę SHA-256, wersję katalogu i zawartość paczki ZIP."
+                    feedback = if (error is MediaSpaceException) {
+                        "Za mało miejsca. Potrzeba ${mediaSize(error.requiredBytes)}, dostępne ${mediaSize(error.availableBytes)}."
+                    } else {
+                        "Sprawdź sumę SHA-256, wersję katalogu i zawartość paczki ZIP."
+                    }
                 } finally {
                     installing = false
                 }
@@ -110,12 +116,34 @@ internal fun MediaPackScreen(
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Aktywny katalog", style = MaterialTheme.typography.labelLarge)
                         Text(datasetVersion, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Użyj sumy kontrolnej z pliku SHA256SUMS, a następnie wybierz odpowiadającą jej paczkę ZIP.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
+                }
+                if (onBulkImport != null) {
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Instalacja zbiorcza", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Wskaż jeden folder z paczkami ZIP i plikiem SHA256SUMS.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            PrawkoPrimaryButton(
+                                text = "Importuj cały folder",
+                                onClick = onBulkImport,
+                                enabled = !installing,
+                                modifier = Modifier.fillMaxWidth(),
+                                symbol = PrawkoSymbol.ARCHIVE,
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Instalacja jednej paczki", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Użyj sumy kontrolnej z pliku SHA256SUMS, a następnie wybierz odpowiadającą jej paczkę ZIP.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 OutlinedTextField(
                     value = checksum,

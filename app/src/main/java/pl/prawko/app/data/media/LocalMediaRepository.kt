@@ -6,12 +6,15 @@ import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.StatFs
 import android.util.LruCache
 import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,7 +29,10 @@ private const val MAX_IMAGE_DIMENSION = 16_384
 
 class LocalMediaRepository(context: Context) : MediaRepository {
     private val appContext = context.applicationContext
-    private val cache = MediaPackCache(File(appContext.cacheDir, "catalog-media"), ::parseManifest)
+    private val storage = MediaPackStore(File(appContext.noBackupFilesDir, "catalog-media"), ::parseManifest) {
+        StatFs(appContext.noBackupFilesDir.absolutePath).availableBytes
+    }
+    private val legacyFolder = File(appContext.cacheDir, "catalog-media")
     private val validation = LruCache<String, Boolean>(4_096)
     private val installLock = Mutex()
     private val codecs by lazy { MediaCodecList(MediaCodecList.REGULAR_CODECS) }
@@ -45,8 +51,11 @@ class LocalMediaRepository(context: Context) : MediaRepository {
         }
         if (reference.type != type) return@withContext null
 
-        val file = cache.locate(datasetVersion, path)
-        if (file != null) {
+        val localFiles = sequence {
+            storage.locate(datasetVersion, path)?.let { yield(it) }
+            locateLegacyMedia(legacyFolder, datasetVersion, path)?.let { yield(it) }
+        }
+        for (file in localFiles) {
             val uri = Uri.fromFile(file).toString()
             val stamp = "$uri:${file.length()}:${file.lastModified()}"
             if (usable(uri, type, stamp)) return@withContext LocalMedia(type, uri)
@@ -56,16 +65,41 @@ class LocalMediaRepository(context: Context) : MediaRepository {
         if (usable(bundledUri, type, bundledUri)) LocalMedia(type, bundledUri) else null
     }
 
-    /** Installs an independently verified, immutable pack into the app's evictable cache. */
+    /** Installs an independently verified pack into private persistent storage. */
     suspend fun installPack(
         datasetVersion: String,
         archive: InputStream,
         expectedZipSha256: String,
+    ): MediaPackInstallation = installPack(datasetVersion, archive, expectedZipSha256, null, null)
+
+    internal suspend fun installPack(
+        datasetVersion: String,
+        archive: InputStream,
+        expectedZipSha256: String,
+        expectedPackId: String?,
+        archiveBytes: Long?,
     ): MediaPackInstallation = withContext(Dispatchers.IO) {
         installLock.withLock {
-            cache.install(datasetVersion, archive, expectedZipSha256.trim().lowercase())
+            val context = currentCoroutineContext()
+            storage.install(datasetVersion, archive, expectedZipSha256.trim().lowercase(), expectedPackId, archiveBytes) {
+                context.ensureActive()
+            }.also { validation.evictAll() }
         }
     }
+
+    internal fun availableSpace(): Long = storage.availableBytes()
+
+    internal suspend fun recoverInterruptedInstallations(datasetVersion: String) = withContext(Dispatchers.IO) {
+        installLock.withLock { storage.recoverInterruptedInstallations(datasetVersion) }
+    }
+
+    internal suspend fun verifiedInstallation(datasetVersion: String, checksum: MediaPackChecksum): MediaPackInstallation? =
+        withContext(Dispatchers.IO) {
+            installLock.withLock {
+                val context = currentCoroutineContext()
+                storage.verifiedInstallation(datasetVersion, checksum.sha256, checksum.packId) { context.ensureActive() }
+            }
+        }
 
     private fun usable(uri: String, type: QuestionMediaType, stamp: String): Boolean {
         validation.get(stamp)?.let { return it }

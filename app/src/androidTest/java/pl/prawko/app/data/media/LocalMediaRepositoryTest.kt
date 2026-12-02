@@ -58,18 +58,26 @@ class LocalMediaRepositoryTest {
         val files = mapOf(requireNotNull(jpegRef.assetPath) to jpeg, requireNotNull(videoRef.assetPath) to video)
         val archive = pack(version, files)
         val repository = LocalMediaRepository(context)
+        val oldFolder = File(context.cacheDir, "catalog-media/$version")
         try {
             assertNull(repository.resolve(version, videoRef))
             assertFalse(runCatching { repository.installPack(version, archive.inputStream(), "0".repeat(64)) }.isSuccess)
             assertNull(repository.resolve(version, jpegRef))
+            val oldPhoto = File(oldFolder, "${hash(archive)}/${jpegRef.assetPath}")
+            oldPhoto.parentFile!!.mkdirs()
+            oldPhoto.writeBytes(jpeg)
+            assertTrue(requireNotNull(repository.resolve(version, jpegRef)).uri.contains("/cache/catalog-media/"))
 
             val installation = repository.installPack(version, archive.inputStream(), hash(archive))
             assertEquals(2, installation.fileCount)
+            oldFolder.deleteRecursively()
             val reloaded = LocalMediaRepository(context)
             val image = requireNotNull(reloaded.resolve(version, jpegRef))
             val clip = requireNotNull(reloaded.resolve(version, videoRef))
             assertEquals(QuestionMediaType.IMAGE, image.type)
             assertEquals(QuestionMediaType.VIDEO, clip.type)
+            assertTrue(image.uri.contains("/no_backup/catalog-media/"))
+            assertTrue(clip.uri.contains("/no_backup/catalog-media/"))
             assertNull(reloaded.resolve("DEMO-other-version", jpegRef))
             assertNull(reloaded.resolve(version, videoRef.copy(assetPath = videoRef.assetPath?.replace(".mp4", ".wmv"))))
             assertNull(reloaded.resolve(version, videoRef.copy(assetPath = null)))
@@ -116,7 +124,8 @@ class LocalMediaRepositoryTest {
                 }
             }
         } finally {
-            File(context.cacheDir, "catalog-media/$version").deleteRecursively()
+            oldFolder.deleteRecursively()
+            File(context.noBackupFilesDir, "catalog-media/$version").deleteRecursively()
         }
         Unit
     }

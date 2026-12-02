@@ -107,7 +107,7 @@ python3 tools/build_media_packs.py \
 
 Narzędzie dzieli JPG i MP4 na paczki powiązane z wersją katalogu i zapisuje `SHA256SUMS`. Domyślny limit jednej paczki to 32 MiB, a limit liczby plików to 128. Jeśli pojedynczy plik się nie mieści, ustaw `--max-pack-mib` maksymalnie na 128. Pojedynczy plik może mieć do 64 MiB.
 
-Po zainstalowaniu APK z tą wersją katalogu otwórz **Ustawienia → Paczki multimediów**, wklej sumę SHA-256 odpowiadającą paczce, a następnie wybierz plik ZIP. Aplikacja weryfikuje sumę ZIP i każdą zawartość według manifestu, po czym zapisuje pliki w swojej pamięci podręcznej. Android może zwolnić pamięć podręczną. Paczkę można wczytać ponownie z zachowaniem wersji i sumy. Produkcyjny hosting paczek pozostaje do skonfigurowania.
+Po wczytaniu właściwej wersji katalogu otwórz **Ustawienia → Paczki multimediów**, wklej sumę SHA-256 odpowiadającą paczce, a następnie wybierz plik ZIP. Aplikacja weryfikuje sumę ZIP i pliki z manifestu oraz zapisuje multimedia w trwałej prywatnej pamięci aplikacji. W **Prawko Katalog TEST** można również wybrać folder ze wszystkimi paczkami i plikiem `SHA256SUMS`. [Instrukcja importu zbiorczego na Samsungu](etap-5b-import-60-paczek.md#instalacja-na-samsungu)
 
 ## Wczytanie katalogu w Androidzie
 

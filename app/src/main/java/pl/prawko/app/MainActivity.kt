@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                         container.mediaRepository.installPack(version, input, checksum).fileCount
                     },
                     catalogPreviewSettings = container.catalogPreview?.settings,
+                    mediaFolderImport = if (container.catalogPreview != null) container.mediaFolderImport else null,
                 )
             }
             val state by viewModel.uiState.collectAsStateWithLifecycle()

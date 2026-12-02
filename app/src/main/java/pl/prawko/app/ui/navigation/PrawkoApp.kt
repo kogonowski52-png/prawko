@@ -36,6 +36,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import java.io.InputStream
 import org.json.JSONArray
+import pl.prawko.app.data.media.MediaFolderImport
 import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
@@ -52,6 +53,7 @@ import pl.prawko.app.ui.onboarding.OnboardingScreen
 import pl.prawko.app.ui.progress.ExamResultScreen
 import pl.prawko.app.ui.progress.ProgressScreen
 import pl.prawko.app.ui.settings.MediaPackScreen
+import pl.prawko.app.ui.settings.MediaFolderScreen
 import pl.prawko.app.ui.settings.SettingsScreen
 
 internal class PrawkoFeatures(
@@ -62,12 +64,14 @@ internal class PrawkoFeatures(
     val isDemo: Boolean,
     val installMediaPack: suspend (String, InputStream, String) -> Int,
     val catalogPreviewSettings: (@Composable () -> Unit)? = null,
+    val mediaFolderImport: MediaFolderImport? = null,
 )
 
 private const val ReviewRoute = "study/review/{version}?ids={ids}"
 private const val ResultRoute = "result/{attemptId}"
 private const val HistoryRoute = "history"
 private const val MediaPacksRoute = "media-packs"
+private const val MediaFolderRoute = "media-packs/folder"
 
 private enum class StudyMode(val route: String) {
     STUDY("study"),
@@ -257,7 +261,18 @@ internal fun PrawkoApp(
                         datasetVersion = state.datasetVersion,
                         installMediaPack = features.installMediaPack,
                         onBack = { navController.popBackStack() },
+                        onBulkImport = features.mediaFolderImport?.let { { navController.navigate(MediaFolderRoute) } },
                     )
+                }
+                features.mediaFolderImport?.let { importer ->
+                    composable(MediaFolderRoute) {
+                        val version = state.datasetVersion
+                        if (version == null) {
+                            MediaPackScreen(null, features.installMediaPack, { navController.popBackStack() })
+                        } else {
+                            MediaFolderScreen(version, importer) { navController.popBackStack() }
+                        }
+                    }
                 }
             }
         }

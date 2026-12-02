@@ -83,6 +83,8 @@ Lokalna kompilacja i testy wariantu testowego
 
 Generator syntetycznej paczki do sprawdzenia JPG i MP4 uruchomisz w PowerShell bez instalowania Gita. [Test multimediów w Prawko Katalog TEST](docs/test-multimediow-android.md)
 
+W **Prawko Katalog TEST** możesz zainstalować wszystkie paczki z jednego folderu i wznowić import z pominięciem gotowych paczek. [Import zbiorczy na Samsungu](docs/etap-5b-import-60-paczek.md#instalacja-na-samsungu)
+
 ## Struktura
 
 | Katalog | Odpowiedzialność |

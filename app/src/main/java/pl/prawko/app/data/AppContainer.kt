@@ -15,6 +15,7 @@ import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.media.LocalMediaRepository
+import pl.prawko.app.data.media.MediaFolderImport
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.domain.QuestionRepository
@@ -32,7 +33,7 @@ class AppContainer(context: Context) {
     private val catalogInitialization by lazy {
         applicationScope.async { installBundledCatalog(appContext.assets, database) }
     }
-    internal val catalogPreview by lazy { createCatalogPreview(appContext) { database } }
+    internal val catalogPreview: CatalogPreview? by lazy { createCatalogPreview(appContext) { database } }
 
     val questionRepository: QuestionRepository by lazy {
         catalogPreview?.let { return@lazy it.questions }
@@ -50,6 +51,7 @@ class AppContainer(context: Context) {
     val studyProgressRepository: StudyProgressRepository by lazy { RoomStudyProgressRepository(database) }
     val examRepository: ExamRepository by lazy { RoomExamRepository(database) }
     internal val mediaRepository by lazy { LocalMediaRepository(appContext) }
+    internal val mediaFolderImport by lazy { MediaFolderImport(appContext, mediaRepository) }
 
     val preferencesRepository: PreferencesRepository by lazy {
         DataStorePreferencesRepository(appContext.prawkoPreferences)

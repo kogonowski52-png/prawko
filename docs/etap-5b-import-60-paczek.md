@@ -50,3 +50,24 @@ Paczki są **niekompletne** w rozumieniu pełnego katalogu: przygotowane 3003 pl
 ## Oczekiwany rezultat od Codexa
 
 KOMPLETNY kod działającego importera zbiorczego + aktualizacje testów i UI + dokumentacja + commit do repozytorium + link do udanego GitHub Actions `Android Katalog TEST APK`. Nie kończ na samym planie. Jeżeli popełniono błąd w istniejącym mechanizmie mediów, napraw go z testem regresji.
+
+## Instalacja na Samsungu
+
+1. Pobierz artefakt `prawko-katalog-test-apk` z udanego uruchomienia na gałęzi `main`, rozpakuj go i zainstaluj `app-debug.apk`. [Android Katalog TEST APK](https://github.com/kogonowski52-png/prawko/actions/workflows/android-catalog-test.yml)
+2. Skopiuj `questions.json` z `review-2026-07-B-media-ready-v2` oraz `SHA256SUMS` i 60 ZIP-ów z `packs-2026-07-B-media-ready-v2` do folderu **Pobrane/Prawko-2026-B**. Zachowaj nazwy ZIP-ów i skopiuj je w całości.
+3. W **Prawko Katalog TEST → Ustawienia → Wczytaj lokalny katalog (JSON)** wskaż `questions.json`. Sprawdź wersję `DEMO-2026-07-B-MEDIA-2` i **2128 pytań**. Jeśli ta wersja jest już aktywna, przejdź do następnego kroku.
+4. Wejdź w **Ustawienia → Paczki multimediów → Importuj cały folder → Wybierz folder**. W pamięci telefonu otwórz **Download/Prawko-2026-B** i zatwierdź przyciskiem **Użyj tego folderu**.
+5. Sprawdź liczbę ZIP-ów, wolne miejsce i ewentualne braki. Naciśnij **Zainstaluj wszystkie paczki**. Podczas pracy ekran pozostaje włączony. **Wstrzymaj instalację**, wyjście z ekranu lub ręczne zablokowanie telefonu wstrzymuje import. Po ponownym wejściu wybierz **Wznów instalację**. Jeśli Android cofnie dostęp do folderu, wskaż go ponownie.
+6. Gdy paczka zgłosi błąd, sprawdź nazwę na liście, wymień uszkodzony ZIP na kopię z Windowsa i wybierz **Ponów nieudane**. Gotowe paczki są ponownie weryfikowane i pomijane. Do czasu potwierdzenia **60/60 paczek** i **3003 plików** zachowaj źródłowe ZIP-y na telefonie.
+7. Po pełnym sukcesie otwórz naukę i sprawdź kilka pytań ze zdjęciem oraz filmem. Zainstalowane media działają z prywatnej pamięci aplikacji również po usunięciu skopiowanych ZIP-ów. Pytania, dla których nie przygotowano wymaganych materiałów, nadal mogą być pomijane w egzaminie.
+
+Przed skopiowaniem plików na tę samą pamięć telefonu przyjmij około **16 GiB wolnego miejsca**. To uwzględnia źródłowe ZIP-y, dane po rozpakowaniu, jedną roboczą kopię ZIP-a i zapas. Ekran po wybraniu folderu pokazuje szacunek dla pozostałej instalacji. Jeśli miejsca jest mniej, można instalować mniejsze grupy z osobnych podfolderów. W każdym podfolderze umieść ZIP-y i kopię `SHA256SUMS` zawierającą dokładnie odpowiadające im wiersze z oryginalnego spisu.
+
+Jeśli Android odrzuci aktualizację APK z powodu różnicy podpisu, odinstalowanie dotychczasowej aplikacji TEST usunie jej lokalny katalog, postęp i multimedia. Zachowaj źródłowe pliki na Windowsie na wypadek ponownego importu.
+
+## Format i wznowienie
+
+- `SHA256SUMS` to plik UTF-8 o rozmiarze do 64 KiB. Dopuszczalny jest początkowy BOM, puste linie oraz LF lub CRLF. Każdy wiersz z wpisem zawiera 64 znaki szesnastkowe, co najmniej jedną spację lub tabulator i samą nazwę `<wersja>-pack-NNN.zip`. Numer ma trzy cyfry od `001` do `999`. Ścieżki, duplikaty oraz ZIP-y spoza spisu są zgłaszane w podglądzie.
+- Spis może zawierać do 128 ZIP-ów. Każdy ZIP i łączna zawartość pojedynczej paczki mają limit 128 MiB, co ogranicza sumę rozmiarów ZIP-ów w jednym imporcie do 16 GiB. Wstępny szacunek korzysta z rozmiaru ZIP-ów, które narzędzie Prawko zapisuje bez kompresji. Przed rozpakowaniem aplikacja porównuje dostępne miejsce także z rozmiarami ze sprawdzonego manifestu.
+- Suma ZIP-a i wszystkie skróty z manifestu są sprawdzane strumieniowo. Aplikacja zapisuje potwierdzenie dopiero po zainstalowaniu wszystkich zasobów paczki. Po ponownym uruchomieniu sprawdza ich rozmiary i sumy SHA-256, więc przy wielu gigabajtach weryfikacja może zająć chwilę.
+- Media są zapisywane w `noBackupFilesDir/catalog-media`, w osobnych katalogach dla wersji pytań. Pliki z takim samym SHA-256 są współdzielone w obrębie wersji. Przechowywane wcześniej paczki z cache pozostają dostępne do odczytu. Ponowna instalacja zapisuje ich trwałą kopię.
