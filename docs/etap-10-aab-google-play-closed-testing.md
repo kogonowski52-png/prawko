@@ -50,7 +50,7 @@ Skopiuj zawartość pliku JSON bezpośrednio do formularza tworzenia sekretu `PR
 ```powershell
 Get-Content -Raw (Join-Path $env:LOCALAPPDATA 'Zdajko\play-upload-signing.json') | Set-Clipboard
 # Po zapisaniu sekretu na GitHubie:
-Set-Clipboard -Value ''
+Set-Clipboard -Value ' '
 ```
 
 ## 3. Ustaw konfigurację GitHub Actions
