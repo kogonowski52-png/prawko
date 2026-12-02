@@ -36,6 +36,14 @@ Docelowy indeks: https://autofence.pl/prawko-media/DEMO-2026-07-B-MEDIA-2/SHA256
 3. Na PC sprawdź żądaniem curl.exe -I oba adresy HTTPS, status 200, certyfikat, Content-Length, ewentualnie Range 206. Pobierz pierwszy ZIP do osobnego folderu i porównaj SHA-256 z odpowiednim wierszem SHA256SUMS. Nie myl odpowiedzi HTML 200 z rzeczywistym plikiem ZIP.
 4. Dopiero po potwierdzonym sukcesie prześlij pozostałe 59 ZIP. Nie zmieniaj nazw/sum. Wyłącz listowanie katalogów. Jeśli adres jest publiczny, każdy posiadający URL może pobierać materiał. Przed produkcją sprawdź obciążenie i regulamin swojego pakietu home.pl.
 
+## Potwierdzony stan wdrożenia (2026-12-02)
+
+- Użytkownik potwierdził przesłanie **wszystkich 60 ZIP-ów** na home.pl do `https://autofence.pl/prawko-media/DEMO-2026-07-B-MEDIA-2/`. Nie zostały jeszcze sprawdzone przez zewnętrzny skrypt jeden po drugim.
+- `curl.exe -I` zwrócił `200 OK` dla `SHA256SUMS` (6180 bajtów) i `pack-001.zip` (133902111 bajtów); certyfikat `autofence.pl` działa poprawnie.
+- Użytkownik pobrał `pack-001.zip` przez HTTPS i uzyskał identyczne SHA-256 jak w lokalnym `SHA256SUMS`.
+- Kolejny krok: skrypt PowerShell wykonujący HEAD dla **60 ZIP** i porównujący `Content-Length` do lokalnych plików oraz kontrolę online `SHA256SUMS` wobec lokalnego. HEAD i zgodna długość nie zastępują SHA-256 podczas instalacji w aplikacji.
+- **Nie wracaj do media.autofence.pl** (niezgodny certyfikat). Nie używaj AZ.pl.
+
 ## Następny etap Codexa (po udanym teście pierwszej paczki)
 
 - Dostosuj **Prawko Katalog TEST** do automatycznego pobierania przez HTTPS z konfigurowalnej bazy https://autofence.pl/prawko-media/ zamiast AZ.pl. Nie koduj działającego URL, zanim go nie sprawdzimy.
