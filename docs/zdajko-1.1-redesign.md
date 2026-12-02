@@ -1,5 +1,11 @@
 # Zdajko 1.1.0
 
+Zrzuty z emulatora pokazują ekran Start ze świeżym postępem w obu wersjach oraz wybór zestawu pytań w 1.1.0.
+
+| Start w 1.0.1 | Start w 1.1.0 | Nauka w 1.1.0 |
+| --- | --- | --- |
+| <img src="obrazy/zdajko-1.1/start-przed.png" width="230" alt="Start w 1.0.1 z kartą egzaminu i czterema zakładkami" /> | <img src="obrazy/zdajko-1.1/start-po.png" width="230" alt="Start w 1.1.0 z postępem w nauce, czterema skrótami i pięcioma zakładkami" /> | <img src="obrazy/zdajko-1.1/nauka-po.png" width="230" alt="Sześć zestawów nauki z licznikami i przyciskiem rozpoczęcia" /> |
+
 | Ekran | Wersja 1.0.1 | Wersja 1.1 |
 | --- | --- | --- |
 | Pierwsze uruchomienie | Powitanie z ilustracją i opisem | Krótkie wprowadzenie z opisem nauki, egzaminów i zapisu na urządzeniu |
