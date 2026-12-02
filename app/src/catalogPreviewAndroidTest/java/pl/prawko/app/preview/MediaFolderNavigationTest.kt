@@ -10,11 +10,12 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -66,32 +67,42 @@ class MediaFolderNavigationTest {
                     }
                 }
             }
-            waitFor("Wybierz folder")
+            waitFor(hasText("Wybierz folder") and isEnabled())
             compose.onNodeWithText("Wybierz folder").performClick()
-            waitFor("0/2 paczek")
-            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Zainstaluj wszystkie paczki"))
+            waitFor(hasText("0/2 paczek"))
+            val startInstall = hasText("Zainstaluj wszystkie paczki")
+            compose.onNode(hasScrollAction()).performScrollToNode(startInstall)
+            waitFor(startInstall and isEnabled())
             compose.onNodeWithText("Zainstaluj wszystkie paczki").performClick()
             compose.onNode(hasScrollAction()).performScrollToIndex(0)
-            waitFor("2/2 paczek")
+            waitFor(hasText("2/2 paczek"))
             compose.onNodeWithText("2/2 paczek").assertIsDisplayed()
             compose.onNodeWithText("Pliki w sprawdzonych paczkach · 2").assertIsDisplayed()
 
             compose.runOnIdle { pickerResult = Uri.parse("content://$authority/tree/DEMO-fixture-inna") }
+            waitFor(hasText("Zmień folder") and isEnabled())
             compose.onNodeWithText("Zmień folder").performClick()
-            waitFor("nie wskazuje paczki aktywnego katalogu", substring = true)
+            waitFor(hasText("nie wskazuje paczki aktywnego katalogu", substring = true))
 
-            val reopened = MediaFolderImport(context, LocalMediaRepository(context))
-            val plan = runBlocking { reopened.inspect(version, selected) }
-            assertTrue(plan.complete)
-            assertEquals(2, plan.verifiedFileCount)
+            val media = LocalMediaRepository(context)
+            runBlocking {
+                val plan = MediaFolderImport(context, media).inspect(version, selected)
+                assertTrue(plan.complete)
+                assertEquals(2, plan.verifiedFileCount)
+                val pack = plan.packs.first()
+                val manualInstall = requireNotNull(pack.archive).open().use { input ->
+                    media.installPack(version, input, pack.checksum.sha256)
+                }
+                assertEquals(1, manualInstall.fileCount)
+            }
         } finally {
             File(context.noBackupFilesDir, "catalog-media/$version").deleteRecursively()
         }
     }
 
-    private fun waitFor(label: String, substring: Boolean = false) {
+    private fun waitFor(matcher: SemanticsMatcher) {
         compose.waitUntil(60_000) {
-            compose.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
         }
     }
 }
