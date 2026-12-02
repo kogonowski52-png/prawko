@@ -38,13 +38,17 @@ Docelowy indeks: https://autofence.pl/prawko-media/DEMO-2026-07-B-MEDIA-2/SHA256
 
 ## Potwierdzony stan wdrożenia (2026-12-02)
 
-- Użytkownik potwierdził przesłanie **wszystkich 60 ZIP-ów** na home.pl do `https://autofence.pl/prawko-media/DEMO-2026-07-B-MEDIA-2/`. Nie zostały jeszcze sprawdzone przez zewnętrzny skrypt jeden po drugim.
+- Użytkownik przesłał **60/60 ZIP-ów** na home.pl do `https://autofence.pl/prawko-media/DEMO-2026-07-B-MEDIA-2/`; następnie PowerShell potwierdził metodą HEAD **HTTP 200 i identyczny rozmiar dla każdej paczki 001–060**.
 - `curl.exe -I` zwrócił `200 OK` dla `SHA256SUMS` (6180 bajtów) i `pack-001.zip` (133902111 bajtów); certyfikat `autofence.pl` działa poprawnie.
 - Użytkownik pobrał `pack-001.zip` przez HTTPS i uzyskał identyczne SHA-256 jak w lokalnym `SHA256SUMS`.
-- Kolejny krok: skrypt PowerShell wykonujący HEAD dla **60 ZIP** i porównujący `Content-Length` do lokalnych plików oraz kontrolę online `SHA256SUMS` wobec lokalnego. HEAD i zgodna długość nie zastępują SHA-256 podczas instalacji w aplikacji.
+- SHA-256 pliku `SHA256SUMS` pobranego z serwera zgadzał się z lokalnym oryginałem. HEAD i zgodne rozmiary pozostałych 59 ZIP **nie** zastępują pełnej weryfikacji SHA-256 każdej paczki podczas instalacji.
 - **Nie wracaj do media.autofence.pl** (niezgodny certyfikat). Nie używaj AZ.pl.
 
-## Następny etap Codexa (po udanym teście pierwszej paczki)
+## Etap 8 — implementacja automatycznego pobierania HTTPS
+
+**Wszystkie 60 ZIP-ów i indeks są dostępne, pierwsza paczka przeszła pełne SHA-256.** Dalszą implementację, realne ścieżki Kotlin i testy opisuje [Etap 8 — pobieranie multimediów HTTPS](etap-8-pobieranie-multimediow-https.md). Ten dokument to konfiguracja serwera, a implementację prowadź według Etapu 8.
+
+### Wcześniejsze założenia implementacyjne
 
 - Dostosuj **Prawko Katalog TEST** do automatycznego pobierania przez HTTPS z konfigurowalnej bazy https://autofence.pl/prawko-media/ zamiast AZ.pl. Nie koduj działającego URL, zanim go nie sprawdzimy.
 - Pobieraj SHA256SUMS z limitem i waliduj na podstawie **zaufanego podpisu lub SHA-256 indeksu umieszczonego w konfiguracji aplikacji**; nie ufaj jedynie hashom z tego samego niezaufanego hosta co ZIP.
@@ -53,4 +57,4 @@ Docelowy indeks: https://autofence.pl/prawko-media/DEMO-2026-07-B-MEDIA-2/SHA256
 - Obsłuż błędy 404/429/5xx, timeouty, przekierowania HTTP, niespójny manifest, uszkodzony ZIP, zmianę wersji, przepełnienie dysku. Zachowaj lokalny import przez SAF.
 - Testy syntetyczne e2e i jednostkowe, debug TEST APK przez GitHub Actions. Nie wysyłaj prawdziwych materiałów do repozytorium.
 
-Ten dokument jest planem. Nie potwierdzono jeszcze, że subdomena jest aktywna, ani nazwy pakietu home.pl.
+Ten dokument opisuje zweryfikowaną **główną domenę** `autofence.pl`, nie subdomenę; nazwa pakietu home.pl nadal jest nieznana.
