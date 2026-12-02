@@ -1,4 +1,5 @@
 import java.net.URI
+import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -180,42 +181,65 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-if (catalogPath != null || playRelease) {
-    val catalogFile = catalogPath?.let { rootProject.file(it).resolve("questions.json") }
-    if (!playRelease) require(catalogFile?.isFile == true) { "prawkoCatalogDir must contain questions.json." }
+abstract class StagePlayCatalog : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val catalog: RegularFileProperty
 
-    val catalogAssets = layout.buildDirectory.dir("generated/${if (playRelease) "play-catalog" else "catalog"}-assets")
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @get:Inject
+    abstract val fileOperations: FileSystemOperations
+
+    @TaskAction
+    fun stage() {
+        fileOperations.sync {
+            from(catalog) { into("catalog") }
+            into(assets)
+        }
+    }
+}
+
+val catalogFile = catalogPath?.let { rootProject.file(it).resolve("questions.json") }
+if (playRelease) {
+    val verifyPlayCatalog by tasks.registering(Exec::class) {
+        val validator = rootProject.file("tools/prepare_play_catalog.py")
+        val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
+        commandLine(python + listOf(validator.absolutePath, "validate", catalogFile?.absolutePath.orEmpty(), "--sha256", playCatalogSha))
+        doFirst {
+            require(rightsConfirmed == "true") { "Confirm distribution rights for the questions and hosted media before building a Play release." }
+            require(catalogFile?.isFile == true) { "Provide the authorised questions.json via -PprawkoCatalogDir." }
+            require(Regex("[a-f0-9]{64}").matches(playCatalogSha)) { "Set -PprawkoPlayCatalogSha256 to the approved catalog digest." }
+            require(Regex("[a-f0-9]{64}").matches(mediaIndexSha)) { "Set PRAWKO_MEDIA_INDEX_SHA256 to the approved original SHA256SUMS digest." }
+            require(privacyUrl.isNotEmpty()) { "Set -PprawkoPlayPrivacyUrl to the public privacy policy." }
+            require(playVersionCode.get() in 1..2_100_000_000) { "Set -PprawkoPlayVersionCode to a new Play version code." }
+        }
+    }
+    // Reject packaging without the approved catalog, including builds with no asset source configured.
+    tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
+        dependsOn(verifyPlayCatalog)
+    }
+    if (catalogFile != null) {
+        val stageCatalogAssets by tasks.registering(StagePlayCatalog::class) {
+            catalog.fileValue(catalogFile)
+            dependsOn(verifyPlayCatalog)
+        }
+        androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+            variant.sources.assets?.addGeneratedSourceDirectory(stageCatalogAssets, StagePlayCatalog::assets)
+        }
+        tasks.withType<Test>().configureEach {
+            systemProperty("prawko.play.catalog", catalogFile.absolutePath)
+        }
+    }
+} else if (catalogFile != null) {
+    require(catalogFile.isFile) { "prawkoCatalogDir must contain questions.json." }
+    val catalogAssets = layout.buildDirectory.dir("generated/catalog-assets")
     val stageCatalogAssets by tasks.registering(Sync::class) {
         into(catalogAssets)
-        if (catalogFile != null) from(catalogFile) { into("catalog") }
+        from(catalogFile) { into("catalog") }
         includeEmptyDirs = false
     }
-
-    if (playRelease) {
-        val verifyPlayCatalog by tasks.registering(Exec::class) {
-            val validator = rootProject.file("tools/prepare_play_catalog.py")
-            val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
-            commandLine(python + listOf(validator.absolutePath, "validate", catalogFile?.absolutePath.orEmpty(), "--sha256", playCatalogSha))
-            doFirst {
-                require(rightsConfirmed == "true") { "Confirm distribution rights for the questions and hosted media before building a Play release." }
-                require(catalogFile?.isFile == true) { "Provide the authorised questions.json via -PprawkoCatalogDir." }
-                require(Regex("[a-f0-9]{64}").matches(playCatalogSha)) { "Set -PprawkoPlayCatalogSha256 to the approved catalog digest." }
-                require(Regex("[a-f0-9]{64}").matches(mediaIndexSha)) { "Set PRAWKO_MEDIA_INDEX_SHA256 to the approved original SHA256SUMS digest." }
-                require(privacyUrl.isNotEmpty()) { "Set -PprawkoPlayPrivacyUrl to the public privacy policy." }
-                require(playVersionCode.get() in 1..2_100_000_000) { "Set -PprawkoPlayVersionCode to a new Play version code." }
-            }
-        }
-        // A missing catalog is a hard failure of packaging, even when no files are staged.
-        tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
-            dependsOn(verifyPlayCatalog, stageCatalogAssets)
-        }
-        stageCatalogAssets.configure { dependsOn(verifyPlayCatalog) }
-        android.sourceSets.named("release") { assets.srcDir(catalogAssets) }
-        tasks.withType<Test>().configureEach {
-            if (catalogFile != null) systemProperty("prawko.play.catalog", catalogFile.absolutePath)
-        }
-    } else {
-        android.sourceSets.named("main") { assets.srcDir(catalogAssets) }
-        tasks.named("preBuild") { dependsOn(stageCatalogAssets) }
-    }
+    android.sourceSets.named("main") { assets.srcDir(catalogAssets) }
+    tasks.named("preBuild") { dependsOn(stageCatalogAssets) }
 }
