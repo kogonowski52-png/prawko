@@ -69,9 +69,11 @@ internal fun RunningExam(
     onChoose: (String, AnswerChoice) -> Unit,
     onSubmit: (String) -> Unit,
     onMediaUnavailable: (String) -> Unit,
+    onMediaReady: (String) -> Unit = {},
 ) {
     val (session, question, clock) = state
     val phase = session.phase(clock)
+    val waitingForMedia = phase == ExamPhase.WAITING_FOR_MEDIA
     val timed = session.mode == ExamMode.WORD
     val answering = phase == ExamPhase.ANSWERING
     val specialist = question.type == QuestionType.SPECIALIST
@@ -102,7 +104,7 @@ internal fun RunningExam(
                 time = if (timed) examClockText(session.remainingMs(clock)) else null,
                 onLeave = onLeave,
             )
-            if (timed) ExamPhaseStatus(phase, examClockText(session.phaseRemainingMs(clock)))
+            if (timed || waitingForMedia) ExamPhaseStatus(phase, examClockText(session.phaseRemainingMs(clock)))
         }
 
         key(session.id, question.id) {
@@ -126,17 +128,20 @@ internal fun RunningExam(
                         animationSpec = tween(140),
                         label = "Treść pytania",
                     )
-                    Text(
-                        question.prompt,
-                        modifier = Modifier.alpha(opacity).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                    if (!waitingForMedia || !timed) {
+                        Text(
+                            question.prompt,
+                            modifier = Modifier.alpha(opacity).semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
                 }
-                val elapsed = (clock.elapsedRealtimeMs - session.questionStartedAtElapsedMs).coerceAtLeast(0)
+                val elapsed = ((session.waitingForMediaSinceMs ?: clock.elapsedRealtimeMs) -
+                    session.questionStartedAtElapsedMs).coerceAtLeast(0)
                 QuestionMediaContent(
                     question = question,
                     repository = mediaRepository,
-                    controls = !timed,
+                    controls = !timed && !waitingForMedia,
                     playing = timed && (phase == ExamPhase.READING || specialist && answering),
                     videoStartPositionMs = when {
                         !timed -> 0
@@ -144,6 +149,8 @@ internal fun RunningExam(
                         else -> elapsed.coerceAtMost(ExamRules.BASIC_READING_TIME_MS)
                     },
                     onUnavailable = { onMediaUnavailable(question.id) },
+                    forExam = true,
+                    onReady = { onMediaReady(question.id) },
                 )
                 AnimatedVisibility(
                     visible = answering,
@@ -246,6 +253,7 @@ private fun ExamProgressHeader(position: Int, count: Int, time: String?, onLeave
 private fun ExamPhaseStatus(phase: ExamPhase, time: String) {
     val colors = MaterialTheme.colorScheme
     val title = when (phase) {
+        ExamPhase.WAITING_FOR_MEDIA -> "Wczytywanie materiału"
         ExamPhase.READING -> "Zapoznaj się z pytaniem"
         ExamPhase.ANSWERING -> "Udziel odpowiedzi"
         ExamPhase.FINISHED -> "Czas upłynął"
@@ -263,7 +271,7 @@ private fun ExamPhaseStatus(phase: ExamPhase, time: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            if (phase != ExamPhase.FINISHED) {
+            if (phase == ExamPhase.READING || phase == ExamPhase.ANSWERING) {
                 Column(
                     modifier = Modifier.clearAndSetSemantics { contentDescription = "$timerLabel $time" },
                     horizontalAlignment = Alignment.End,

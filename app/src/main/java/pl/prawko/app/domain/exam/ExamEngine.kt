@@ -8,6 +8,7 @@ import pl.prawko.app.domain.QuestionMediaRole
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.availableChoices
 import pl.prawko.app.domain.correctChoice
+import pl.prawko.app.domain.primaryMediaReference
 
 object ExamRules {
     const val QUESTION_COUNT = 32
@@ -47,7 +48,7 @@ private val Quotas = listOf(
 )
 
 object ExamEngine {
-    /** Draws from the supplied active catalog using the caller's local media verification. */
+    /** Draws from the active catalog using the caller's availability snapshot. */
     fun draw(
         questions: List<Question>,
         datasetVersion: String,
@@ -78,7 +79,10 @@ object ExamEngine {
                 )
             } else {
                 selected += eligible.shuffled(random).take(quota.count).map { question ->
-                    ExamQuestion(question.id, question.type, question.points, question.answers.correctChoice)
+                    ExamQuestion(
+                        question.id, question.type, question.points, question.answers.correctChoice,
+                        requiresMedia = question.primaryMediaReference != null,
+                    )
                 }
             }
         }
@@ -111,6 +115,7 @@ object ExamEngine {
             questionStartedAtElapsedMs = clock.elapsedRealtimeMs,
             questions = questions.toList(),
             mode = mode,
+            waitingForMediaSinceMs = clock.elapsedRealtimeMs.takeIf { questions.first().requiresMedia },
         )
     }
 
@@ -128,7 +133,7 @@ object ExamEngine {
         }
 
         var state = session
-        while (state.currentQuestion != null) {
+        while (state.currentQuestion != null && state.waitingForMediaSinceMs == null) {
             val cutoff = minOf(state.answerDeadline, state.deadline)
             if (clock.elapsedRealtimeMs < cutoff) break
 
@@ -141,6 +146,25 @@ object ExamEngine {
             }
         }
         return state
+    }
+
+    fun mediaReady(session: ExamSession, questionId: String, clock: ExamClock): ExamSession {
+        val state = reconcile(session, clock)
+        if (state.currentQuestion?.questionId != questionId) return state
+        val waitingSince = state.waitingForMediaSinceMs ?: return state
+        if (state.mode == ExamMode.QUICK) return state.copy(waitingForMediaSinceMs = null)
+        val paused = (clock.elapsedRealtimeMs - waitingSince).coerceAtLeast(0)
+        return state.copy(
+            questionStartedAtElapsedMs = state.questionStartedAtElapsedMs + paused,
+            waitingForMediaSinceMs = null,
+            mediaWaitMs = state.mediaWaitMs + paused,
+        )
+    }
+
+    fun mediaUnavailable(session: ExamSession, questionId: String, clock: ExamClock): ExamSession {
+        val state = reconcile(session, clock)
+        if (state.currentQuestion?.questionId != questionId || state.waitingForMediaSinceMs != null) return state
+        return state.copy(waitingForMediaSinceMs = clock.elapsedRealtimeMs)
     }
 
     fun choose(
@@ -181,6 +205,7 @@ private fun ExamSession.recordCurrentAnswer(advanceAt: Long): ExamSession {
         answers = answers + ExamAnswer(question.questionId, selection),
         selection = null,
         questionStartedAtElapsedMs = if (mode == ExamMode.WORD) advanceAt else questionStartedAtElapsedMs,
+        waitingForMediaSinceMs = advanceAt.takeIf { questions.getOrNull(currentIndex + 1)?.requiresMedia == true },
     )
 }
 
@@ -194,4 +219,5 @@ private fun ExamSession.finish(reason: ExamCompletion, atEpochMs: Long): ExamSes
     selection = null,
     completion = reason,
     completedAtEpochMs = atEpochMs,
+    waitingForMediaSinceMs = null,
 )

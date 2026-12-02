@@ -120,6 +120,46 @@ class ExamEngineTest {
     }
 
     @Test
+    fun wordExcludesMediaWaitsFromBothClocksAndDoesNotAdvanceAnUnseenQuestion() {
+        val questionList = start().questions.mapIndexed { index, question -> question.copy(requiresMedia = index < 2) }
+        val waiting = ExamEngine.start("DEMO-media", Version, LicenseCategory.B, questionList, clock(0))
+        val first = questionList[0].questionId
+        val second = questionList[1].questionId
+        assertEquals(ExamPhase.WAITING_FOR_MEDIA, waiting.phase(clock(60_000)))
+        assertEquals(ExamRules.TOTAL_TIME_MS, waiting.remainingMs(clock(60_000)))
+        assertEquals(waiting, ExamEngine.submit(waiting, first, clock(60_000)))
+        assertEquals(waiting, ExamEngine.choose(waiting, first, AnswerChoice.YES, clock(60_000)))
+        assertEquals(waiting, ExamEngine.mediaReady(waiting, second, clock(60_000)))
+
+        val ready = ExamEngine.mediaReady(waiting, first, clock(60_000))
+        assertEquals(20_000L, ready.phaseRemainingMs(clock(60_000)))
+        assertEquals(15_000L, ready.phaseRemainingMs(clock(80_000)))
+        val interrupted = ExamEngine.mediaUnavailable(ready, first, clock(83_000))
+        val restored = ExamEngine.mediaReady(interrupted, first, clock(200_000))
+        assertEquals(12_000L, restored.phaseRemainingMs(clock(200_000)))
+
+        val next = ExamEngine.reconcile(restored, clock(300_000))
+        assertEquals(1, next.currentIndex)
+        assertEquals(ExamPhase.WAITING_FOR_MEDIA, next.phase(clock(300_000)))
+        assertEquals(ExamRules.TOTAL_TIME_MS - 35_000, next.remainingMs(clock(300_000)))
+        assertEquals(20_000L, ExamEngine.mediaReady(next, second, clock(300_000)).phaseRemainingMs(clock(300_000)))
+        assertEquals(ExamCompletion.DEVICE_RESTARTED, ExamEngine.reconcile(next, clock(0, boot = "DEMO-reboot")).completion)
+    }
+
+    @Test
+    fun quickExamRequiresPresentationButNeverAddsACountdown() {
+        val order = start().questions.mapIndexed { index, question -> question.copy(requiresMedia = index == 0) }
+        val waiting = ExamEngine.start("DEMO-quick-media", Version, LicenseCategory.B, order, clock(0), ExamMode.QUICK)
+        val first = order.first().questionId
+        assertEquals(ExamPhase.WAITING_FOR_MEDIA, waiting.phase(clock(100_000)))
+        assertEquals(waiting, ExamEngine.submit(waiting, first, clock(100_000)))
+        val ready = ExamEngine.mediaReady(waiting, first, clock(100_000))
+        assertEquals(ExamPhase.ANSWERING, ready.phase(clock(100_000)))
+        assertEquals(0L, ready.phaseRemainingMs(clock(100_000)))
+        assertEquals(1, ExamEngine.submit(ready, first, clock(100_000)).currentIndex)
+    }
+
+    @Test
     fun quickExamResumesAfterRestartAndKeepsThirtyTwoQuestionsAndScoring() {
         val started = start(ExamMode.QUICK)
         val later = clock(0, boot = "DEMO-restarted", epochMs = Epoch.start + ExamRules.TOTAL_TIME_MS + 1)

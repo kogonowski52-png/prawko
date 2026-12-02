@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.MIGRATION_3_4
+import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -201,9 +202,48 @@ class RoomProgressRepositoryTest {
         }
     }
 
+    @Test
+    fun updateFromPlay10005KeepsVersionFourHistoryAndPersistsMediaWait() = runBlocking {
+        val name = "zdajko-update-v10005-${UUID.randomUUID()}.db"
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 4) { db ->
+                    db.execSQL("INSERT INTO study_favorites VALUES ('DEMO-from-v2', 'DEMO-existing')")
+                    db.execSQL("INSERT INTO study_answers VALUES (1, 'DEMO-study', 'DEMO-from-v2', 'DEMO-existing', 'YES', 1, 150)")
+                    db.execSQL("INSERT INTO exam_attempts VALUES ('DEMO-history', 'DEMO-from-v2', 'B', 'DEMO-boot', 0, 100000, 20000, NULL, 'COMPLETED', 120000, NULL, 'QUICK')")
+                    db.execSQL("INSERT INTO exam_attempt_questions VALUES ('DEMO-history', 0, 'DEMO-existing', 'BASIC', 1, 'YES', 1, 'YES')")
+                }
+            }
+            openDatabase(name).useDatabase { database ->
+                val progress = RoomStudyProgressRepository(database).observeProgress("DEMO-from-v2").first()
+                assertEquals(StudyQuestionProgress(1, 1, true, true), progress.getValue("DEMO-existing"))
+                val exams = RoomExamRepository(database)
+                val saved = exams.observeResults().first().single().session
+                assertEquals(ExamMode.QUICK, saved.mode)
+                assertEquals(1, saved.score)
+                val example = demoSession("DEMO-waiting")
+                val waiting = example.copy(
+                    questions = example.questions.map { it.copy(requiresMedia = true) },
+                    waitingForMediaSinceMs = example.startedAtElapsedMs,
+                )
+                assertTrue(exams.start(waiting))
+                assertEquals(waiting, exams.activeSession.first())
+                val ready = waiting.copy(
+                    questionStartedAtElapsedMs = example.startedAtElapsedMs + 25,
+                    waitingForMediaSinceMs = null,
+                    mediaWaitMs = 25L,
+                )
+                assertTrue(exams.save(waiting, ready))
+                assertEquals(ready, exams.activeSession.first())
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
     private fun openDatabase(name: String) =
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
 
     private inline fun <T> PrawkoDatabase.useDatabase(block: (PrawkoDatabase) -> T): T =

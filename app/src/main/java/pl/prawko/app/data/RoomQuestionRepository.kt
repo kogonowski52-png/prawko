@@ -1,10 +1,14 @@
 package pl.prawko.app.data
 
 import android.database.sqlite.SQLiteException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pl.prawko.app.data.local.CorrectAnswer
 import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.local.QuestionDao
@@ -23,6 +27,9 @@ internal class RoomQuestionRepository(
     private val dao: QuestionDao,
     private val source: DatasetSource = DatasetSource.VERIFIED_OFFICIAL,
 ) : QuestionRepository {
+    private val catalogLock = Mutex()
+    private var lastCatalog: Pair<String, List<Question>>? = null
+
     override val activeDatasetVersion: Flow<String?> =
         dao.observeActiveVersion(LicenseCategory.B.name, source)
             .catch { error ->
@@ -40,22 +47,25 @@ internal class RoomQuestionRepository(
             .map { rows ->
                 if (rows.isEmpty()) return@map emptyList()
 
-                // Dataset versions and their linked rows are immutable after atomic installation.
-                val categories = dao.categories(datasetVersion).groupBy({ it.questionId }, { it.category })
-                val translations = dao.translations(datasetVersion).groupBy({ it.questionId }) {
-                    QuestionTranslation(it.language, it.prompt, it.optionA, it.optionB, it.optionC)
+                catalogLock.withLock {
+                    lastCatalog?.takeIf { it.first == datasetVersion }?.second ?: readCatalog(datasetVersion, rows)
+                        .also { lastCatalog = datasetVersion to it }
                 }
-                val media = dao.media(datasetVersion).groupBy({ it.questionId }) {
-                    QuestionMediaReference(it.role, it.originalName, it.assetPath, it.type)
-                }
-                rows.map { row ->
-                    row.toDomain(
-                        categories = categories[row.id].orEmpty().toSet(),
-                        translations = translations[row.id].orEmpty(),
-                        media = media[row.id].orEmpty(),
-                    )
-                }
-            }
+            }.flowOn(Dispatchers.Default)
+
+    // Dataset versions and their linked rows are immutable after atomic installation.
+    private suspend fun readCatalog(version: String, rows: List<QuestionEntity>): List<Question> {
+        val categories = dao.categories(version).groupBy({ it.questionId }, { it.category })
+        val translations = dao.translations(version).groupBy({ it.questionId }) {
+            QuestionTranslation(it.language, it.prompt, it.optionA, it.optionB, it.optionC)
+        }
+        val media = dao.media(version).groupBy({ it.questionId }) {
+            QuestionMediaReference(it.role, it.originalName, it.assetPath, it.type)
+        }
+        return rows.map { row ->
+            row.toDomain(categories[row.id].orEmpty().toSet(), translations[row.id].orEmpty(), media[row.id].orEmpty())
+        }
+    }
 }
 
 private fun QuestionEntity.toDomain(

@@ -10,7 +10,7 @@ on:
       version_name:
         description: Version displayed in Google Play
         type: string
-        default: '1.0.0'
+        default: '1.0.1'
 
 permissions:
   contents: read
@@ -59,12 +59,19 @@ jobs:
       - name: Test, lint and build Zdajko
         run: |
           version_code=$((10000 + GITHUB_RUN_NUMBER))
+          if (( version_code <= 10005 )); then
+            echo '::error::An update must have a versionCode higher than 10005.'
+            exit 1
+          fi
           echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
           bash ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:bundleRelease \
             -PprawkoPlay=true -PprawkoPlayRightsConfirmed="$PRAWKO_PLAY_RIGHTS_CONFIRMED" \
             -PprawkoCatalogDir="$RUNNER_TEMP/zdajko-catalog" -PprawkoPlayCatalogSha256="${PRAWKO_PLAY_CATALOG_SHA256,,}" \
             -PprawkoPlayPrivacyUrl="$PRAWKO_PLAY_PRIVACY_URL" \
             -PprawkoPlayVersionCode="$version_code" -PprawkoPlayVersionName="$ZDAJKO_VERSION_NAME"
+
+      - name: Test media publishing tools
+        run: python3 -m unittest discover -s tools/tests -v
 
       - name: Check Android App Bundle
         run: |
@@ -97,3 +104,16 @@ jobs:
             ${{ runner.temp }}/zdajko-play-output/zdajko-google-play-closed-test.aab.sha256
           if-no-files-found: error
           retention-days: 7
+
+      - name: Check single-file media on autofence.pl
+        continue-on-error: true
+        run: |
+          if python3 tools/prepare_web_media.py probe \
+            --catalog "$RUNNER_TEMP/zdajko-catalog/questions.json" \
+            --catalog-sha256 "$PRAWKO_PLAY_CATALOG_SHA256"; then
+            echo 'Autofence JPG and MP4 Range checks passed. Verify both on a real phone before uploading to Play Console.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning title=Multimedia online wymagają wdrożenia lub weryfikacji::Zobacz wynik kontroli JPG i MP4. Sprawdź oba na telefonie przed przesłaniem AAB do Play Console.'
+            echo 'Single-file media checks failed. Publish or repair the media and test on a real phone before uploading this AAB to Play Console.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

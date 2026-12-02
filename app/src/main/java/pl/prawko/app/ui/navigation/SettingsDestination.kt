@@ -75,13 +75,13 @@ private suspend fun PrawkoFeatures.settingsOverview(version: String): CatalogSet
                 else "Pobieranie jest teraz niedostępne.",
             )
             status.installed > 0 -> OfflineSettingsSummary("Zapisano ${status.installed} z ${status.total} paczek", "Dokończ pobieranie")
-            else -> OfflineSettingsSummary("Zapisz zdjęcia i filmy do nauki bez internetu.", "Pobierz multimedia")
+            else -> OfflineSettingsSummary("Zdjęcia i filmy otwierają się automatycznie przy połączeniu z internetem.", "Pobierz multimedia do nauki offline")
         }
     } else {
         val withMedia = questions.filter { it.primaryMediaReference != null }.distinctBy { it.primaryMediaReference }
         when {
             withMedia.isEmpty() -> OfflineSettingsSummary("Ten katalog zawiera pytania tekstowe.")
-            withMedia.all { mediaRepository.hasRequiredMedia(it) } -> OfflineSettingsSummary()
+            mediaRepository.availableQuestions(withMedia, online = false).size == withMedia.size -> OfflineSettingsSummary()
             else -> OfflineSettingsSummary("Część zdjęć lub filmów jest niedostępna.")
         }
     }

@@ -15,19 +15,28 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import pl.prawko.app.domain.LocalMedia
 import pl.prawko.app.domain.MediaRepository
+import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.QuestionMediaReference
 import pl.prawko.app.domain.QuestionMediaType
+import pl.prawko.app.domain.primaryMediaReference
 
 private const val ASSET_URI_PREFIX = "asset:///"
 private const val MAX_IMAGE_DIMENSION = 16_384
 
-class LocalMediaRepository(context: Context) : MediaRepository {
+class LocalMediaRepository internal constructor(
+    context: Context,
+    private val online: OnlineMediaStore?,
+    private val networkAvailable: () -> Boolean,
+) : MediaRepository {
+    constructor(context: Context) : this(context, null, { false })
+
     private val appContext = context.applicationContext
     private val storage = MediaPackStore(
         root = File(appContext.noBackupFilesDir, "catalog-media"),
@@ -40,19 +49,20 @@ class LocalMediaRepository(context: Context) : MediaRepository {
     private val installLock = Mutex()
     private val codecs by lazy { MediaCodecList(MediaCodecList.REGULAR_CODECS) }
 
-    override suspend fun resolve(
+    override suspend fun resolve(datasetVersion: String, reference: QuestionMediaReference): LocalMedia? =
+        resolve(datasetVersion, reference, streamVideo = true)
+
+    override suspend fun prepareExamMedia(datasetVersion: String, reference: QuestionMediaReference): LocalMedia? =
+        resolve(datasetVersion, reference, streamVideo = false)
+
+    private suspend fun resolve(
         datasetVersion: String,
         reference: QuestionMediaReference,
+        streamVideo: Boolean,
     ): LocalMedia? = withContext(Dispatchers.IO) {
-        val path = reference.assetPath ?: return@withContext null
+        val path = reference.validatedPath() ?: return@withContext null
         if (!MediaVersionPattern.matches(datasetVersion)) return@withContext null
-        val extension = MediaPathPattern.matchEntire(path)?.groupValues?.get(2)
-        val type = when (extension) {
-            "jpg" -> QuestionMediaType.IMAGE
-            "mp4" -> QuestionMediaType.VIDEO
-            else -> return@withContext null
-        }
-        if (reference.type != type) return@withContext null
+        val type = requireNotNull(reference.type)
 
         val localFiles = sequence {
             storage.locate(datasetVersion, path)?.let { yield(it) }
@@ -64,8 +74,64 @@ class LocalMediaRepository(context: Context) : MediaRepository {
             if (usable(uri, type, stamp)) return@withContext LocalMedia(type, uri)
         }
 
-        val bundledUri = "${ASSET_URI_PREFIX}catalog/$path"
-        if (usable(bundledUri, type, bundledUri)) LocalMedia(type, bundledUri) else null
+        if (path in bundledPaths) {
+            val bundledUri = "${ASSET_URI_PREFIX}catalog/$path"
+            if (usable(bundledUri, type, bundledUri)) return@withContext LocalMedia(type, bundledUri)
+        }
+
+        val remote = online?.takeIf { datasetVersion == HostedMediaVersion } ?: return@withContext null
+        val job = currentCoroutineContext()
+        val cached = runInterruptible { remote.cached(path) { job.ensureActive() } }
+        cached?.let { return@withContext LocalMedia(type, Uri.fromFile(it).toString()) }
+        if (!networkAvailable()) return@withContext null
+        if (streamVideo && type == QuestionMediaType.VIDEO) {
+            return@withContext LocalMedia(type, hostedAssetUrl(path).toString())
+        }
+        val file = runInterruptible { remote.fetch(path) { job.ensureActive() } }
+        LocalMedia(type, Uri.fromFile(file).toString())
+    }
+
+    private val bundledPaths: Set<String> by lazy {
+        appContext.assets.list("catalog/media").orEmpty().mapTo(hashSetOf()) { "media/$it" }
+    }
+
+    override suspend fun availableQuestions(questions: List<Question>, online: Boolean): Set<String> =
+        withContext(Dispatchers.IO) {
+            val accessible = online && this@LocalMediaRepository.online != null && networkAvailable()
+            val result = hashSetOf<String>()
+            for ((version, group) in questions.groupBy(Question::datasetVersion)) {
+                if (!MediaVersionPattern.matches(version)) continue
+                val canStream = accessible && version == HostedMediaVersion
+                val paths = if (canStream) emptySet() else availablePaths(version)
+                for (question in group) {
+                    val reference = question.primaryMediaReference
+                    if (reference == null || reference.validatedPath()?.let { canStream || it in paths } == true) {
+                        result.add(question.id)
+                    }
+                }
+            }
+            result
+        }
+
+    private fun availablePaths(version: String): Set<String> = buildSet {
+        addAll(bundledPaths)
+        addAll(storage.availablePaths(version))
+        File(legacyFolder, version).listFiles().orEmpty()
+            .filter { MediaPackDigestPattern.matches(it.name) }
+            .forEach { folder -> File(folder, "media").list().orEmpty().forEach { add("media/$it") } }
+        if (version == HostedMediaVersion) addAll(online?.cachedPaths().orEmpty())
+    }
+
+    internal fun videoStore(uri: String): OnlineMediaStore? = online?.takeIf {
+        val path = "media/${uri.substringAfterLast('/')}"
+        path.endsWith(".mp4") && MediaPathPattern.matches(path) && hostedAssetUrl(path).toString() == uri
+    }
+
+    override suspend fun invalidate(media: LocalMedia) = withContext(Dispatchers.IO) {
+        val path = "media/${media.uri.substringAfterLast('/')}"
+        if (MediaPathPattern.matches(path) && media.uri.startsWith(Uri.fromFile(File(appContext.cacheDir, OnlineCacheFolder)).toString() + "/")) {
+            online?.remove(path)
+        }
     }
 
     /** Installs an independently verified pack into private persistent storage. */
@@ -159,6 +225,15 @@ class LocalMediaRepository(context: Context) : MediaRepository {
             extractor.release()
         }
     }
+}
+
+internal const val OnlineCacheFolder = "question-media"
+
+private fun QuestionMediaReference.validatedPath(): String? {
+    val path = assetPath ?: return null
+    val extension = MediaPathPattern.matchEntire(path)?.groupValues?.get(2) ?: return null
+    val expected = if (extension == "jpg") QuestionMediaType.IMAGE else QuestionMediaType.VIDEO
+    return path.takeIf { type == expected }
 }
 
 internal fun Context.openLocalMedia(uri: String): InputStream {

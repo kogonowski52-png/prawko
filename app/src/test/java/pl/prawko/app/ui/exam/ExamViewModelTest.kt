@@ -117,7 +117,7 @@ class ExamViewModelTest {
     }
 
     private fun model(catalog: QuestionRepository, store: ExamRepository, time: ExamTimeSource) =
-        ExamViewModel(catalog, store, NoMedia, LicenseCategory.B, time, SavedStateHandle())
+        ExamViewModel(catalog, store, NoMedia, LicenseCategory.B, time, SavedStateHandle(), preparationDispatcher = Dispatchers.Main)
 
     private class DemoCatalog(private val questions: List<Question>) : QuestionRepository {
         override val activeDatasetVersion = flowOf(Version)

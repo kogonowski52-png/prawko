@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 
 internal const val HostedMediaVersion = "DEMO-2026-07-B-MEDIA-2"
 internal const val HostedMediaPackCount = 60
+internal const val HostedMediaBaseUrl = "https://autofence.pl/prawko-media/"
 
 internal class MediaDownloadException(message: String, val fileUnavailable: Boolean = false) : IOException(message)
 
@@ -84,7 +85,7 @@ internal class MediaHttpsTransport(
 internal fun mediaHttpsUrl(version: String, name: String): URL {
     require(MediaVersionPattern.matches(version)) { "Nieprawidłowa wersja katalogu." }
     require(name == MEDIA_CHECKSUM_FILE || mediaPackNamePattern(version).matches(name)) { "Nieprawidłowa nazwa paczki." }
-    return URL("https://autofence.pl/prawko-media/$version/$name")
+    return URL("$HostedMediaBaseUrl$version/$name")
 }
 
 private fun HttpURLConnection.checkResponse() {

@@ -15,6 +15,8 @@ Niezależna polskojęzyczna aplikacja na Androida do nauki teorii i rozwiązywan
 
 ## Jakość i publikacja
 
+Zdjęcia i filmy Zdajko mogą być ładowane pojedynczo przez HTTPS podczas nauki i egzaminu. [Przygotowanie pojedynczych JPG i MP4 dla autofence.pl](docs/zdajko-multimedia-online.md)
+
 Wersja sklepowa **Zdajko** używa pakietu `pl.prawko.app`. Pierwszy podpisany AAB do testów zamkniętych powstaje w osobnym workflow z prywatnie dostarczonym katalogiem. [Przygotowanie katalogu, podpisywanie i przesłanie do Play Console](docs/etap-10-aab-google-play-closed-testing.md)
 
 - Nie wstawiamy fikcyjnych pytań jako oficjalnych.

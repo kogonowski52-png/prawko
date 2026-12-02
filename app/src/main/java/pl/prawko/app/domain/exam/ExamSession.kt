@@ -16,6 +16,7 @@ data class ExamQuestion(
     val type: QuestionType,
     val points: Int,
     val correctChoice: AnswerChoice,
+    val requiresMedia: Boolean = false,
 ) {
     init {
         require(questionId.isNotBlank())
@@ -27,6 +28,7 @@ data class ExamQuestion(
 data class ExamAnswer(val questionId: String, val choice: AnswerChoice?)
 
 enum class ExamPhase {
+    WAITING_FOR_MEDIA,
     READING,
     ANSWERING,
     FINISHED,
@@ -60,6 +62,8 @@ data class ExamSession(
     val completion: ExamCompletion? = null,
     val completedAtEpochMs: Long? = null,
     val mode: ExamMode = ExamMode.WORD,
+    val waitingForMediaSinceMs: Long? = null,
+    val mediaWaitMs: Long = 0,
 ) {
     val currentIndex: Int
         get() = answers.size
@@ -86,7 +90,7 @@ data class ExamSession(
         }
 
     internal val deadline: Long
-        get() = startedAtElapsedMs + ExamRules.TOTAL_TIME_MS
+        get() = startedAtElapsedMs + ExamRules.TOTAL_TIME_MS + mediaWaitMs
 
     internal val answerDeadline: Long
         get() = questionStartedAtElapsedMs + when (currentQuestion?.type) {
@@ -97,9 +101,10 @@ data class ExamSession(
 
     fun phase(clock: ExamClock): ExamPhase {
         val question = currentQuestion ?: return ExamPhase.FINISHED
+        val elapsed = waitingForMediaSinceMs ?: clock.elapsedRealtimeMs
+        if (mode == ExamMode.WORD && (!isSameBoot(clock) || elapsed >= deadline)) return ExamPhase.FINISHED
+        if (waitingForMediaSinceMs != null) return ExamPhase.WAITING_FOR_MEDIA
         if (mode == ExamMode.QUICK) return ExamPhase.ANSWERING
-        val elapsed = clock.elapsedRealtimeMs
-        if (!isSameBoot(clock) || elapsed >= deadline) return ExamPhase.FINISHED
         return if (question.type == QuestionType.BASIC && elapsed < readingDeadline) {
             ExamPhase.READING
         } else {
@@ -112,12 +117,14 @@ data class ExamSession(
         return when (phase(clock)) {
             ExamPhase.READING -> minOf(readingDeadline, deadline).remainingAt(clock)
             ExamPhase.ANSWERING -> minOf(answerDeadline, deadline).remainingAt(clock)
-            ExamPhase.FINISHED -> 0
+            ExamPhase.WAITING_FOR_MEDIA, ExamPhase.FINISHED -> 0
         }
     }
 
     fun remainingMs(clock: ExamClock): Long =
-        if (mode == ExamMode.WORD && completion == null && isSameBoot(clock)) deadline.remainingAt(clock) else 0
+        if (mode == ExamMode.WORD && completion == null && isSameBoot(clock)) {
+            (deadline - (waitingForMediaSinceMs ?: clock.elapsedRealtimeMs)).coerceAtLeast(0)
+        } else 0
 
     internal fun isSameBoot(clock: ExamClock): Boolean =
         bootId == clock.bootId && clock.elapsedRealtimeMs >= startedAtElapsedMs

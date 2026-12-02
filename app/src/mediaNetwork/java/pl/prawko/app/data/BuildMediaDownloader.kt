@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import java.io.File
 import java.net.HttpURLConnection
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -12,10 +13,21 @@ import pl.prawko.app.BuildConfig
 import pl.prawko.app.data.media.HostedMediaPackCount
 import pl.prawko.app.data.media.HostedMediaVersion
 import pl.prawko.app.data.media.LocalMediaRepository
+import pl.prawko.app.data.media.MediaAssetTransport
 import pl.prawko.app.data.media.MediaDownloadException
 import pl.prawko.app.data.media.MediaDownloader
 import pl.prawko.app.data.media.MediaHttpsTransport
 import pl.prawko.app.data.media.MediaNetwork
+import pl.prawko.app.data.media.OnlineCacheFolder
+import pl.prawko.app.data.media.OnlineMediaStore
+
+internal fun createMediaRepository(context: Context): LocalMediaRepository {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val store = OnlineMediaStore(File(context.cacheDir, OnlineCacheFolder), MediaAssetTransport())
+    return LocalMediaRepository(context, store) {
+        connectivity.getNetworkCapabilities(connectivity.activeNetwork).mediaNetwork() != MediaNetwork.OFFLINE
+    }
+}
 
 internal fun createMediaDownloader(context: Context, media: LocalMediaRepository): MediaDownloader {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)

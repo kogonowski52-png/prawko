@@ -8,7 +8,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,11 +23,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.QuestionRepository
+import pl.prawko.app.domain.primaryMediaReference
 import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamDrawResult
@@ -87,6 +92,7 @@ internal class ExamViewModel(
     private val category: LicenseCategory,
     private val timeSource: ExamTimeSource,
     private val savedState: SavedStateHandle,
+    private val preparationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ExamScreenState>(ExamScreenState.Loading)
     val state = mutableState.asStateFlow()
@@ -97,7 +103,7 @@ internal class ExamViewModel(
     init {
         refresh()
         viewModelScope.launch {
-            state.map { it is ExamScreenState.Running && it.session.mode == ExamMode.WORD }
+            state.map { it is ExamScreenState.Running && it.session.mode == ExamMode.WORD && it.session.waitingForMediaSinceMs == null }
                 .distinctUntilChanged()
                 .collectLatest { running ->
                     if (!running) return@collectLatest
@@ -111,6 +117,20 @@ internal class ExamViewModel(
                     }
                 }
         }
+        viewModelScope.launch {
+            state.map { screen ->
+                val session = (screen as? ExamScreenState.Running)?.session ?: return@map null
+                session.questions.asSequence().drop(session.currentIndex + 1).firstOrNull { it.requiresMedia }
+                    ?.let { catalogQuestions[it.questionId] }
+            }.distinctUntilChanged().collectLatest { question ->
+                val reference = question?.primaryMediaReference ?: return@collectLatest
+                try {
+                    mediaRepository.prepareExamMedia(question.datasetVersion, reference)
+                } catch (_: IOException) {
+                    // The current question offers a retry if the prefetch could not complete.
+                }
+            }
+        }
     }
 
     fun refresh() {
@@ -123,11 +143,7 @@ internal class ExamViewModel(
                 val intro = mutableState.value as? ExamScreenState.Intro ?: return@runTransition
                 val ready = draw ?: return@runTransition
                 mutableState.value = ExamScreenState.Loading
-                val stillActive = questionRepository.activeDatasetVersion.first() == intro.datasetVersion
-                val mediaReady = stillActive && ready.questions.all { candidate ->
-                    catalogQuestions[candidate.questionId]?.let { mediaRepository.hasRequiredMedia(it) } == true
-                }
-                if (!mediaReady) {
+                if (questionRepository.activeDatasetVersion.first() != intro.datasetVersion) {
                     load()
                     return@runTransition
                 }
@@ -150,13 +166,10 @@ internal class ExamViewModel(
         changeSession { session, clock -> ExamEngine.interrupt(session, ExamCompletion.ABANDONED, clock) }
 
     fun mediaUnavailable(questionId: String) =
-        changeSession { session, clock ->
-            if (session.currentQuestion?.questionId == questionId) {
-                ExamEngine.interrupt(session, ExamCompletion.MEDIA_UNAVAILABLE, clock)
-            } else {
-                session
-            }
-        }
+        changeSession { session, clock -> ExamEngine.mediaUnavailable(session, questionId, clock) }
+
+    fun mediaReady(questionId: String) =
+        changeSession { session, clock -> ExamEngine.mediaReady(session, questionId, clock) }
 
     private fun changeSession(change: (ExamSession, ExamClock) -> ExamSession) {
         val inputTime = timeSource.now()
@@ -195,18 +208,21 @@ internal class ExamViewModel(
             mutableState.value = ExamScreenState.MissingCatalog
             return
         }
-        val candidates = questionRepository.observeQuestions(version).first()
-            .filter { it.datasetVersion == version && category.name in it.categories }
+        val questions = questionRepository.observeQuestions(version).first()
+        val candidates = withContext(preparationDispatcher) {
+            questions.filter { it.datasetVersion == version && category.name in it.categories }
+        }
         if (candidates.isEmpty()) {
             mutableState.value = ExamScreenState.MissingCatalog
             return
         }
 
         catalogQuestions = candidates.associateBy(Question::id)
-        val playable = candidates.mapNotNullTo(mutableSetOf()) { question ->
-            question.id.takeIf { mediaRepository.hasRequiredMedia(question) }
+        val playable = mediaRepository.availableQuestions(candidates, online = true)
+        val plan = withContext(preparationDispatcher) {
+            ExamEngine.draw(candidates, version, category, { it.id in playable })
         }
-        val shortages = when (val plan = ExamEngine.draw(candidates, version, category, { it.id in playable })) {
+        val shortages = when (plan) {
             is ExamDrawResult.Ready -> {
                 draw = plan
                 emptyList()

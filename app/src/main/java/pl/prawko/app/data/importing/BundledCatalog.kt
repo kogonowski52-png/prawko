@@ -7,13 +7,20 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import pl.prawko.app.data.local.PrawkoDatabase
+import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.local.installCatalog
+import pl.prawko.app.data.media.HostedMediaVersion
 
 internal const val CatalogAssetPath = "catalog/questions.json"
 private const val CatalogLogTag = "PrawkoCatalog"
 
 internal suspend fun installBundledCatalog(assets: AssetManager, database: PrawkoDatabase, playCatalogSha: String? = null) {
     try {
+        if (playCatalogSha != null) {
+            val installed = database.questionDao().dataset(HostedMediaVersion)
+            // Room installs the complete catalog and its checksum in a single transaction.
+            if (installed?.payloadSha256 == playCatalogSha && installed.source == DatasetSource.VERIFIED_OFFICIAL) return
+        }
         val input = try {
             assets.open(CatalogAssetPath, AssetManager.ACCESS_STREAMING)
         } catch (_: FileNotFoundException) {

@@ -15,7 +15,7 @@ internal val MediaPathPattern = Regex("media/([0-9a-f]{64})\\.(jpg|mp4)")
 internal val MediaPackDigestPattern = Regex("[0-9a-f]{64}")
 internal const val MAX_MEDIA_PACK_BYTES = 128L * 1024 * 1024
 internal const val MEDIA_DISK_RESERVE_BYTES = 256L * 1024 * 1024
-private const val MAX_MEDIA_BYTES = 64L * 1024 * 1024
+internal const val MAX_MEDIA_BYTES = 64L * 1024 * 1024
 private const val MAX_MANIFEST_BYTES = 64L * 1024
 private const val MAX_FILE_COUNT = 128
 private const val MANIFEST_ENTRY = "manifest.json"
@@ -44,7 +44,7 @@ internal class MediaPackStore(
     private val downloadCache: File? = null,
     private val availableSpace: () -> Long,
 ) {
-    private val pathIndex = linkedMapOf<String, Set<String>>()
+    private val pathIndex = linkedMapOf<String, Map<String, Long>>()
 
     fun availableBytes(): Long = availableSpace().coerceAtLeast(0)
 
@@ -63,11 +63,19 @@ internal class MediaPackStore(
 
     fun locate(datasetVersion: String, path: String): File? {
         if (!MediaVersionPattern.matches(datasetVersion) || !MediaPathPattern.matches(path)) return null
-        val known = synchronized(pathIndex) {
-            pathIndex.getOrPut(datasetVersion) { referencedAssets(datasetVersion) }
-        }
-        if (path !in known) return null
-        return File(File(root, datasetVersion), path).takeIf { it.isFile && it.length() in 1..MAX_MEDIA_BYTES }
+        val size = indexedAssets(datasetVersion)[path] ?: return null
+        return File(File(root, datasetVersion), path).takeIf { it.isFile && it.length() == size }
+    }
+
+    fun availablePaths(datasetVersion: String): Set<String> {
+        require(MediaVersionPattern.matches(datasetVersion))
+        val installed = indexedAssets(datasetVersion)
+        return File(File(root, datasetVersion), "media").list().orEmpty()
+            .mapNotNullTo(hashSetOf()) { name -> "media/$name".takeIf(installed::containsKey) }
+    }
+
+    private fun indexedAssets(datasetVersion: String): Map<String, Long> = synchronized(pathIndex) {
+        pathIndex.getOrPut(datasetVersion) { referencedAssets(datasetVersion) }
     }
 
     fun recoverInterruptedInstallations(datasetVersion: String) {
@@ -227,9 +235,9 @@ internal class MediaPackStore(
         }
     }
 
-    private fun referencedAssets(datasetVersion: String): Set<String> =
+    private fun referencedAssets(datasetVersion: String): Map<String, Long> =
         receipts(File(root, datasetVersion)).listFiles().orEmpty()
-            .flatMapTo(hashSetOf()) { readReceipt(datasetVersion, it)?.files.orEmpty().map(MediaPackFile::path) }
+            .flatMap { readReceipt(datasetVersion, it)?.files.orEmpty() }.associate { it.path to it.sizeBytes }
 
     private fun removeUnreferencedAssets(datasetVersion: String) {
         val referenced = referencedAssets(datasetVersion)
@@ -301,9 +309,9 @@ private fun ensureDirectory(file: File) {
     if (!file.isDirectory && !file.mkdirs() && !file.isDirectory) throw IOException("Nie można utworzyć folderu multimediów.")
 }
 
-private data class CopyReceipt(val size: Long, val hash: String)
+internal data class CopyReceipt(val size: Long, val hash: String)
 
-private fun copyAndHash(
+internal fun copyAndHash(
     source: InputStream,
     target: OutputStream?,
     limit: Long,
@@ -323,5 +331,7 @@ private fun copyAndHash(
         target?.write(buffer, 0, count)
         onBytesCopied?.invoke(size)
     }
-    return CopyReceipt(size, digest.digest().joinToString("") { "%02x".format(it) })
+    return CopyReceipt(size, digest.hexDigest())
 }
+
+internal fun MessageDigest.hexDigest(): String = digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }

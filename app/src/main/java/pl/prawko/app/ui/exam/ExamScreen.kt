@@ -109,6 +109,7 @@ fun ExamScreen(
         onSubmit = viewModel::submit,
         onAbandon = viewModel::abandon,
         onMediaUnavailable = viewModel::mediaUnavailable,
+        onMediaReady = viewModel::mediaReady,
         modifier = modifier,
         mode = mode,
         onModeSelected = {
@@ -134,6 +135,7 @@ internal fun ExamContent(
     modifier: Modifier = Modifier,
     mode: ExamMode = ExamMode.WORD,
     onModeSelected: (ExamMode) -> Unit = {},
+    onMediaReady: (String) -> Unit = {},
 ) {
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val running = state as? ExamScreenState.Running
@@ -148,6 +150,7 @@ internal fun ExamContent(
                 onChoose = onChoose,
                 onSubmit = onSubmit,
                 onMediaUnavailable = onMediaUnavailable,
+                onMediaReady = onMediaReady,
             )
             else -> ExamOverview(
                 state = state,
@@ -292,7 +295,7 @@ private fun ExamPlan(
     } else {
         ExamNotice("Za mało gotowych pytań") {
             if (state.shortages.any { it.unavailableMedia > 0 }) {
-                Text("Brakuje zdjęć lub filmów do skompletowania pytań. Sprawdź Multimedia offline w Ustawieniach.")
+                Text("Brakuje zdjęć lub filmów. Połącz się z internetem i sprawdź ponownie albo zapisz multimedia offline w Ustawieniach.")
             } else {
                 Text("Egzamin uruchomi się, gdy katalog będzie zawierał wystarczającą liczbę pytań w poniższych grupach.")
             }

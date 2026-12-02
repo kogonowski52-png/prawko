@@ -42,6 +42,7 @@ internal class RoomExamRepository(private val database: PrawkoDatabase) : ExamRe
                     type = question.type,
                     points = question.points,
                     correctChoice = question.correctChoice,
+                    requiresMedia = question.requiresMedia,
                 )
             },
         )
@@ -88,6 +89,8 @@ private fun ExamSession.toEntity() = ExamAttemptEntity(
     completedAtEpochMs = completedAtEpochMs,
     activeSlot = if (completion == null) 1 else null,
     mode = mode,
+    waitingForMediaSinceMs = waitingForMediaSinceMs,
+    mediaWaitMs = mediaWaitMs,
 )
 
 private fun ExamAttemptWithQuestions.toSession(): ExamSession {
@@ -100,11 +103,13 @@ private fun ExamAttemptWithQuestions.toSession(): ExamSession {
         startedAtElapsedMs = attempt.startedAtElapsedMs,
         startedAtEpochMs = attempt.startedAtEpochMs,
         questionStartedAtElapsedMs = attempt.questionStartedAtElapsedMs,
-        questions = ordered.map { ExamQuestion(it.questionId, it.type, it.points, it.correctChoice) },
+        questions = ordered.map { ExamQuestion(it.questionId, it.type, it.points, it.correctChoice, it.requiresMedia) },
         answers = ordered.filter { it.isAnswered }.map { ExamAnswer(it.questionId, it.answerChoice) },
         selection = attempt.selection,
         completion = attempt.completion,
         completedAtEpochMs = attempt.completedAtEpochMs,
         mode = attempt.mode,
+        waitingForMediaSinceMs = attempt.waitingForMediaSinceMs,
+        mediaWaitMs = attempt.mediaWaitMs,
     )
 }

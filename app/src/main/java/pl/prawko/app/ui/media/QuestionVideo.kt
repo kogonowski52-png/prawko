@@ -56,7 +56,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import pl.prawko.app.R
@@ -71,17 +73,23 @@ internal fun QuestionVideo(
     controls: Boolean,
     playing: Boolean,
     startPositionMs: Long,
+    dataSource: DataSource.Factory? = null,
+    onReady: () -> Unit = {},
     onFailure: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val failure by rememberUpdatedState(onFailure)
+    val ready by rememberUpdatedState(onReady)
     var rememberedPosition by rememberSaveable(uri) { mutableLongStateOf(0L) }
-    val player = remember(context, uri) {
+    val player = remember(context, uri, dataSource) {
         ExoPlayer.Builder(context).build().apply {
             setAudioAttributes(AudioAttributes.DEFAULT, true)
-            setMediaItem(MediaItem.fromUri(uri), if (controls) rememberedPosition else startPositionMs)
+            val item = MediaItem.fromUri(uri)
+            val position = if (controls) rememberedPosition else startPositionMs
+            if (dataSource == null) setMediaItem(item, position)
+            else setMediaSource(ProgressiveMediaSource.Factory(dataSource).createMediaSource(item), position)
         }
     }
     var videoSize by remember(player) { mutableStateOf(VideoSize.UNKNOWN) }
@@ -103,6 +111,8 @@ internal fun QuestionVideo(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = failure()
+
+            override fun onRenderedFirstFrame() = ready()
 
             override fun onEvents(player: Player, events: Player.Events) {
                 videoSize = player.videoSize
@@ -189,6 +199,9 @@ internal fun QuestionVideo(
                 gapSize = 0.dp,
                 drawStopIndicator = {},
             )
+            if (playback == Player.STATE_BUFFERING && !controlsVisible) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+            }
             AnimatedVisibility(controlsVisible) {
                 VideoControls(
                     playing = active,

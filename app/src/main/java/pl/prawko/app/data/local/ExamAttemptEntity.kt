@@ -33,6 +33,8 @@ internal data class ExamAttemptEntity(
     val completedAtEpochMs: Long?,
     val activeSlot: Int?,
     @ColumnInfo(defaultValue = "WORD") val mode: ExamMode,
+    val waitingForMediaSinceMs: Long?,
+    @ColumnInfo(defaultValue = "0") val mediaWaitMs: Long,
 )
 
 @Entity(
@@ -57,6 +59,7 @@ internal data class ExamAttemptQuestionEntity(
     val correctChoice: AnswerChoice,
     val isAnswered: Boolean = false,
     val answerChoice: AnswerChoice? = null,
+    @ColumnInfo(defaultValue = "0") val requiresMedia: Boolean = false,
 )
 
 internal data class ExamAttemptWithQuestions(
