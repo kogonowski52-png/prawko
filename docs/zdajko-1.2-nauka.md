@@ -4,6 +4,14 @@
 - **Nauka → Inteligentne powtórki** prowadzi do planu na siedem dni. Cele dzienne to 20, 40 i 60 pytań. Zmiana celu obowiązuje od następnej sesji. Można wrócić do sesji z poprzednich dni i sprawdzić podsumowanie ukończonej sesji.
 - **Postępy → Gotowość do egzaminu** pokazuje wyniki prób WORD, skuteczność odpowiedzi i obszary do ćwiczenia. Liczniki opanowania katalogu są też na ekranie Postępy.
 
+## Ekrany aplikacji
+
+Zrzuty po pierwszym uruchomieniu Zdajko 1.2 na emulatorze Androida.
+
+| Start | Mój plan nauki | Gotowość do egzaminu |
+| --- | --- | --- |
+| <img src="obrazy/zdajko-1.2/start.png" width="230" alt="Ekran Start z dzisiejszą nauką i skrótami do egzaminów" /> | <img src="obrazy/zdajko-1.2/plan.png" width="230" alt="Plan nauki z dziennym celem i listą dni" /> | <img src="obrazy/zdajko-1.2/gotowosc.png" width="230" alt="Gotowość przed rozwiązaniem pierwszych pytań i egzaminów" /> |
+
 ## Terminy i dobór pytań
 
 Pierwsza poprawna odpowiedź wyznacza powtórkę po jednym dniu. Kolejne poprawne odpowiedzi w różnych dniach wydłużają odstęp do 3, 7 i 14 dni. Kilka poprawnych odpowiedzi tego samego dnia liczy się do skuteczności, a seria utrwalenia rośnie najwyżej raz danego dnia. Błąd przywraca pytanie do kolejki z terminem tego samego dnia i rozpoczyna nową serię utrwalania. Pytanie jest opanowane po czterech poprawnych odpowiedziach w różnych dniach i wraca do powtórek po upływie ostatniego terminu.
