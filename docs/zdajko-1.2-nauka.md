@@ -20,7 +20,13 @@ Do wyświetlenia wskaźnika potrzeba odpowiedzi na co najmniej 20 różnych pyta
 
 Room migruje bazę z wersji 5 do 6, odtwarzając stan utrwalenia z zachowanych odpowiedzi. Każdy zapis w inteligentnych powtórkach aktualizuje odpowiedź, stan powtórki i sesję w jednej transakcji. Dane nauki są przetwarzane na urządzeniu. Pytania z multimediami korzystają z lokalnych plików lub dotychczasowego pobierania HTTPS.
 
-Podglądy Compose w Android Studio obejmują „Mój plan nauki — DEMO” na telefonie i tablecie, „Gotowość bez historii” oraz „Podsumowanie powtórek DEMO”. Testy instrumentowane korzystają z syntetycznych pytań DEMO i osobnych baz danych.
+Podglądy Compose można otworzyć w Android Studio.
+
+- Plan nauki na telefonie i tablecie w motywie ciemnym. [StudyPlanScreen.kt](../app/src/main/java/pl/prawko/app/ui/learning/StudyPlanScreen.kt)
+- Gotowość dla użytkownika bez historii egzaminów. [ExamReadinessScreen.kt](../app/src/main/java/pl/prawko/app/ui/learning/ExamReadinessScreen.kt)
+- Podsumowanie sesji na syntetycznych danych DEMO. [ReviewSessionScreen.kt](../app/src/main/java/pl/prawko/app/ui/learning/ReviewSessionScreen.kt)
+
+Testy instrumentowane korzystają z syntetycznych pytań DEMO i osobnych baz danych.
 
 ```sh
 ./gradlew -PprawkoLocalPreview=true :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest
