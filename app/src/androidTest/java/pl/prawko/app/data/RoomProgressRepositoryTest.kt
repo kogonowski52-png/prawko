@@ -27,6 +27,7 @@ import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.MIGRATION_6_7
 import pl.prawko.app.data.local.MIGRATION_7_8
+import pl.prawko.app.data.local.MIGRATION_8_9
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -502,9 +503,42 @@ class RoomProgressRepositoryTest {
         }
     }
 
+    @Test
+    fun migrationFromEightAddsOnlySignTablesAndKeepsBothCategoryHistories() = runBlocking {
+        val name = "zdajko-signs-migration-${UUID.randomUUID()}.db"
+        val version = "DEMO-from-v2"
+        val id = "DEMO-existing"
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 8) { db ->
+                    db.execSQL("INSERT INTO active_question_datasets VALUES ('B', '$version'), ('C', '$version')")
+                    for (category in listOf("B", "C")) {
+                        db.execSQL("INSERT INTO study_favorites (datasetVersion, questionId, category) VALUES ('$version', '$id', '$category')")
+                        db.execSQL(
+                            """INSERT INTO exam_attempts
+                               (id, datasetVersion, category, bootId, startedAtElapsedMs, startedAtEpochMs, questionStartedAtElapsedMs, completion, completedAtEpochMs)
+                               VALUES ('DEMO-$category-history', '$version', '$category', 'DEMO-boot', 0, 100000, 20000, 'COMPLETED', 120000)""",
+                        )
+                    }
+                }
+            }
+            openDatabase(name).useDatabase { database ->
+                assertEquals(1, database.questionDao().questionCount(version))
+                for (category in listOf(LicenseCategory.B, LicenseCategory.C)) {
+                    assertTrue(RoomStudyProgressRepository(database, category).observeProgress(version).first().getValue(id).isFavorite)
+                    assertEquals("DEMO-${category.name}-history", RoomExamRepository(database, category).observeResults().first().single().session.id)
+                }
+                assertTrue(database.roadSignsDao().observeProgress().first().isEmpty())
+                assertTrue(database.roadSignsDao().observeHistory().first().isEmpty())
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
     private fun openDatabase(name: String) =
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
             .build()
 
     private inline fun <T> PrawkoDatabase.useDatabase(block: (PrawkoDatabase) -> T): T =

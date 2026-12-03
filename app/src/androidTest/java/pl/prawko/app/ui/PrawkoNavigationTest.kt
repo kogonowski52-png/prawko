@@ -39,6 +39,7 @@ import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.data.premium.PremiumServices
+import pl.prawko.app.data.signs.RoadSignsRepository
 import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.premium.BillingRepository
 import pl.prawko.app.domain.premium.BillingStatus
@@ -58,6 +59,7 @@ import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.navigation.PrawkoApp
 import pl.prawko.app.ui.navigation.PrawkoFeatures
+import pl.prawko.app.ui.signs.RoadSignsFeature
 import pl.prawko.app.ui.theme.PrawkoTheme
 
 class PrawkoNavigationTest {
@@ -76,6 +78,19 @@ class PrawkoNavigationTest {
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(databaseRule).around(compose)
+
+    @Test
+    fun roadSignsOpenFromStartAndStudyEvenWithoutAnExamCatalog() {
+        val roadSigns = RoadSignsFeature(RoadSignsRepository(database), { null }, { error("No sign assets") })
+        showApp(UserPreferences(onboardingCompleted = true), roadSigns = roadSigns)
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Znaki drogowe"))
+        compose.onNodeWithText("Znaki drogowe").performClick()
+        awaitText("Katalog znaków w przygotowaniu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        compose.onNodeWithText("Nauka").performClick()
+        compose.onNodeWithText("Znaki drogowe").performScrollTo().performClick()
+        awaitText("Katalog znaków w przygotowaniu").assertIsDisplayed()
+    }
 
     @Test
     fun selectingAnAvailableCategoryChangesDashboardAndUnavailableCategoryIsDisabled() {
@@ -313,6 +328,7 @@ class PrawkoNavigationTest {
         reviewQuestionLimit: Int? = null,
         premium: PremiumServices? = null,
         categorySelector: Boolean = false,
+        roadSigns: RoadSignsFeature? = null,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -337,6 +353,7 @@ class PrawkoNavigationTest {
             categorySummaries = if (categorySelector) {
                 { flowOf(listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0))) }
             } else null,
+            roadSigns = roadSigns,
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {

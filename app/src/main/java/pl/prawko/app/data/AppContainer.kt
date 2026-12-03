@@ -19,6 +19,7 @@ import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.MIGRATION_6_7
 import pl.prawko.app.data.local.MIGRATION_7_8
+import pl.prawko.app.data.local.MIGRATION_8_9
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -28,6 +29,8 @@ import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.data.local.DatasetSource
+import pl.prawko.app.data.signs.RoadSignsAssets
+import pl.prawko.app.data.signs.RoadSignsRepository
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.exam.ExamRepository
 
@@ -36,7 +39,7 @@ class AppContainer(context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database by lazy {
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, "prawko.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
             .build()
     }
     private val catalogInitialization by lazy {
@@ -76,6 +79,8 @@ class AppContainer(context: Context) {
     internal val mediaRepository by lazy { createMediaRepository(appContext) }
     internal val mediaFolderImport by lazy { MediaFolderImport(appContext, mediaRepository) }
     internal val mediaDownloader by lazy { createMediaDownloader(appContext, mediaRepository) }
+    internal val roadSigns by lazy { RoadSignsRepository(database) }
+    internal val roadSignAssets by lazy { RoadSignsAssets(appContext.assets) }
 
     val preferencesRepository: PreferencesRepository by lazy {
         DataStorePreferencesRepository(appContext.prawkoPreferences)

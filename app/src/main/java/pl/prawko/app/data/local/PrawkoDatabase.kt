@@ -2,6 +2,10 @@ package pl.prawko.app.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import pl.prawko.app.data.signs.RoadSignProgressEntity
+import pl.prawko.app.data.signs.RoadSignQuizEntity
+import pl.prawko.app.data.signs.RoadSignQuizItemEntity
+import pl.prawko.app.data.signs.RoadSignsDao
 
 @Database(
     entities = [
@@ -19,8 +23,11 @@ import androidx.room.RoomDatabase
         TrainingPresetEntity::class,
         ExamAttemptEntity::class,
         ExamAttemptQuestionEntity::class,
+        RoadSignProgressEntity::class,
+        RoadSignQuizEntity::class,
+        RoadSignQuizItemEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 internal abstract class PrawkoDatabase : RoomDatabase() {
@@ -28,4 +35,5 @@ internal abstract class PrawkoDatabase : RoomDatabase() {
     abstract fun studyProgressDao(): StudyProgressDao
     abstract fun studyReviewDao(): StudyReviewDao
     abstract fun examAttemptDao(): ExamAttemptDao
+    abstract fun roadSignsDao(): RoadSignsDao
 }

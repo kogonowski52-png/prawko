@@ -22,6 +22,7 @@ import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.ui.PrawkoViewModel
 import pl.prawko.app.ui.navigation.PrawkoApp
 import pl.prawko.app.ui.navigation.PrawkoFeatures
+import pl.prawko.app.ui.signs.RoadSignsFeature
 import pl.prawko.app.ui.theme.PrawkoTheme
 
 class MainActivity : ComponentActivity() {
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
                     mediaDownloader = container.mediaDownloader.takeIf { category == LicenseCategory.B },
                     premium = container.premium,
                     categorySummaries = if (BuildConfig.PRAWKO_DEMO) null else container::categorySummaries,
+                    roadSigns = RoadSignsFeature(container.roadSigns, container.roadSignAssets::catalog, container.roadSignAssets::bitmap),
                 )
             }
             val systemDark = isSystemInDarkTheme()
