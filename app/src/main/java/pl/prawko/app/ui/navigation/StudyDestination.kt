@@ -32,6 +32,7 @@ import pl.prawko.app.domain.Question
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.study.StudyScreen
+import pl.prawko.app.ui.signs.RoadSignsShortcut
 import pl.prawko.app.ui.study.StudyCollection
 
 private sealed interface StudyCatalog {
@@ -53,6 +54,7 @@ internal fun StudyDestination(
     onPlan: (() -> Unit)? = null,
     onTraining: (() -> Unit)? = null,
     category: LicenseCategory = LicenseCategory.B,
+    onSigns: (() -> Unit)? = null,
 ) {
     if (datasetVersion == null) {
         StudyMessage(
@@ -63,6 +65,7 @@ internal fun StudyDestination(
                 "Do rozpoczęcia nauki potrzebny jest zweryfikowany katalog kategorii ${category.name}."
             },
             onBack = onBack,
+            onSigns = onSigns,
         )
         return
     }
@@ -86,6 +89,7 @@ internal fun StudyDestination(
             description = "Spróbuj ponownie.",
             onBack = onBack,
             onRetry = { retry++ },
+            onSigns = onSigns,
         )
         is StudyCatalog.Loaded -> {
             if (loaded.questions.isEmpty()) {
@@ -93,6 +97,7 @@ internal fun StudyDestination(
                     title = "Brak bazy pytań",
                     description = "Wybrana wersja katalogu jest niedostępna.",
                     onBack = onBack,
+                    onSigns = onSigns,
                 )
             } else {
                 StudyScreen(
@@ -109,6 +114,7 @@ internal fun StudyDestination(
                     onPlan = onPlan,
                     onTraining = onTraining,
                     category = category,
+                    onSigns = onSigns,
                 )
             }
         }
@@ -116,7 +122,7 @@ internal fun StudyDestination(
 }
 
 @Composable
-private fun StudyMessage(title: String, description: String, onBack: () -> Unit, onRetry: (() -> Unit)? = null) {
+private fun StudyMessage(title: String, description: String, onBack: () -> Unit, onRetry: (() -> Unit)? = null, onSigns: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -132,6 +138,7 @@ private fun StudyMessage(title: String, description: String, onBack: () -> Unit,
             if (onRetry != null) {
                 PrawkoPrimaryButton("Spróbuj ponownie", onRetry, Modifier.fillMaxWidth())
             }
+            if (onSigns != null) RoadSignsShortcut(onSigns)
             PrawkoPrimaryButton("Wróć", onBack, Modifier.fillMaxWidth(), symbol = PrawkoSymbol.ARROW_LEFT)
         }
     }

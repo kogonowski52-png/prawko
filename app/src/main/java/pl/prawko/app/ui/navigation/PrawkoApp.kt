@@ -100,6 +100,8 @@ import pl.prawko.app.ui.premium.TrainingScreen
 import pl.prawko.app.ui.progress.ProgressLoad
 import pl.prawko.app.ui.progress.ProgressScreen
 import pl.prawko.app.ui.progress.ProgressViewModel
+import pl.prawko.app.ui.signs.RoadSignsDestination
+import pl.prawko.app.ui.signs.RoadSignsFeature
 import pl.prawko.app.ui.settings.MediaPackScreen
 import pl.prawko.app.ui.settings.MediaFolderScreen
 import pl.prawko.app.ui.settings.MediaDownloadScreen
@@ -119,6 +121,7 @@ internal class PrawkoFeatures(
     val mediaDownloader: MediaDownloader? = null,
     val premium: PremiumServices? = null,
     val categorySummaries: (() -> Flow<List<CategorySummary>>)? = null,
+    val roadSigns: RoadSignsFeature? = null,
 )
 
 private const val PremiumOfferRoute = "premium"
@@ -126,6 +129,7 @@ private const val PremiumTrainingRoute = "premium/training"
 private const val PremiumStatisticsRoute = "premium/statistics"
 private const val PremiumPlanRoute = "premium/plan"
 private const val CategoriesRoute = "categories"
+private const val RoadSignsRoute = "road-signs"
 private const val PlanRoute = "study/plan"
 private const val ReadinessRoute = "progress/readiness"
 private const val SmartSessionRoute = "study/session/{sessionId}"
@@ -211,6 +215,9 @@ internal fun PrawkoApp(
     var openingStudy by remember(planModel) { mutableStateOf(false) }
     val openCategories: (() -> Unit)? = features.categorySummaries?.let {
         { navController.navigate(CategoriesRoute) { launchSingleTop = true } }
+    }
+    val openSigns: (() -> Unit)? = features.roadSigns?.let {
+        { navController.navigate(RoadSignsRoute) { launchSingleTop = true } }
     }
     val openPlan: () -> Unit = { navController.navigate(PlanRoute) { launchSingleTop = true } }
     val openReadiness: () -> Unit = { navController.navigate(ReadinessRoute) { launchSingleTop = true } }
@@ -318,6 +325,7 @@ internal fun PrawkoApp(
                         availability = state.questionAvailability,
                         category = category,
                         onCategories = openCategories,
+                        onSigns = openSigns,
                         onExam = { navController.openExam(it) },
                         onStudy = { resume ->
                             navController.selectTab(AppTab.STUDY)
@@ -331,6 +339,11 @@ internal fun PrawkoApp(
                         onSettings = { navController.selectTab(AppTab.SETTINGS) },
                         onResult = { navController.openResult(it) },
                     )
+                }
+                features.roadSigns?.let { roadSigns ->
+                    composable(RoadSignsRoute) {
+                        RoadSignsDestination(roadSigns) { navController.popBackStack() }
+                    }
                 }
                 features.categorySummaries?.let { summaries ->
                     composable(CategoriesRoute) {
@@ -404,6 +417,7 @@ internal fun PrawkoApp(
                         onCollectionHandled = { entry.savedStateHandle.set<String?>(StudyCollectionRequest, null) },
                         onPlan = openPlan,
                         onTraining = if (premium == null) null else { { openPremiumScreen(PremiumTrainingRoute) } },
+                        onSigns = openSigns,
                     )
                 }
                 composable(

@@ -60,6 +60,7 @@ import pl.prawko.app.ui.progress.StudyTotals
 import pl.prawko.app.ui.progress.formatAttemptDate
 import pl.prawko.app.ui.progress.isScoredAttempt
 import pl.prawko.app.ui.progress.outcomeLabel
+import pl.prawko.app.ui.signs.RoadSignsShortcut
 import pl.prawko.app.ui.study.StudyCollection
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
@@ -81,6 +82,7 @@ internal fun DashboardDestination(
     onProgress: () -> Unit,
     onSettings: () -> Unit,
     onResult: (String) -> Unit,
+    onSigns: (() -> Unit)? = null,
 ) {
     val progress by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
@@ -102,6 +104,7 @@ internal fun DashboardDestination(
         onReadiness = onReadiness,
         category = category,
         onCategories = onCategories,
+        onSigns = onSigns,
     )
 }
 
@@ -126,6 +129,7 @@ internal fun DashboardScreen(
     onReadiness: () -> Unit = {},
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
+    onSigns: (() -> Unit)? = null,
 ) {
     val totals = (progress as? ProgressLoad.Ready)?.data
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -152,12 +156,14 @@ internal fun DashboardScreen(
                         }
                     }
                 }
+                if (onSigns != null) item("roadSigns") { RoadSignsShortcut(onSigns) }
             } else {
                 item("study") {
                     if (plan != null) TodayStudyCard(plan, openingStudy, onToday, onPlan = onPlan)
                     else StudyOverview(progress, availability, onStudy, onReload)
                 }
                 item("shortcuts") { QuickActions(totals, pairs, onExam, onCollection) }
+                if (onSigns != null) item("roadSigns") { RoadSignsShortcut(onSigns) }
                 if (readiness != null) item("readiness") { ReadinessLink(readiness, onReadiness) }
                 item("recap") { DashboardRecap(totals, lastAttempt, onProgress, onResult, onStudy.takeIf { plan != null }) }
             }

@@ -18,6 +18,7 @@ from zipfile import BadZipFile, ZipFile
 from prepare_play_catalog import BASE_URL, INDEX_LIMIT, SHA256, validate_index, validate_release
 from import_questions import MAX_BUNDLE_BYTES
 from sign_catalog_test import java_tool
+from road_signs_catalog import ASSET_ROOT as SIGN_ASSET_ROOT, validate_bundle as validate_road_signs
 
 
 APP_ID = "pl.prawko.app"
@@ -142,8 +143,11 @@ def inspect_bundle(bundle: Path, bundletool: Path, sha: str, code: int, version_
         raise ValueError("Nieprawidłowe wyrównanie bibliotek natywnych dla stron pamięci 16 KB.")
     with ZipFile(bundle) as archive:
         assets = {name for name in archive.namelist() if not name.endswith("/") and "/assets/" in name}
-        if assets != BUNDLE_ASSETS:
-            raise ValueError("Bundle powinien zawierać zatwierdzony katalog i licencję kroju pisma jako jedyne pliki assets.")
+        if {name for name in assets if not name.startswith(SIGN_ASSET_ROOT)} != BUNDLE_ASSETS:
+            raise ValueError("Bundle powinien zawierać zatwierdzone katalogi i licencję kroju pisma jako jedyne pliki assets.")
+        signs = validate_road_signs(archive)
+        if signs is not None:
+            print(f"Sprawdzono katalog znaków {signs['version']}: {signs['signs']} znaków i {signs['graphics']} grafik.")
         with archive.open(CATALOG_ASSET) as stream:
             catalog = stream.read(MAX_BUNDLE_BYTES + 1)
         if len(catalog) > MAX_BUNDLE_BYTES:

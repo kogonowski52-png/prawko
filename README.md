@@ -27,6 +27,8 @@ Wersja sklepowa **Zdajko** używa pakietu `pl.prawko.app`. Pierwszy podpisany AA
 
 ## Nauka i egzamin
 
+Zdajko 1.5 dodaje bezpłatny moduł znaków drogowych z katalogiem offline, czterema trybami quizu i osobnymi powtórkami. Dostęp do nauki znaków zależy od dołączenia zweryfikowanego katalogu. [Przygotowanie katalogu i testy modułu](docs/zdajko-1.5-znaki-drogowe.md)
+
 Zdajko 1.2 dobiera powtórki na podstawie odpowiedzi, zapisuje plan nauki i pokazuje wskaźnik przygotowania. [Plan, terminy i podglądy Zdajko 1.2](docs/zdajko-1.2-nauka.md)
 
 Zdajko 1.1 ma pięć zakładek i osobny widok na szerokim ekranie. Start pokazuje zapisany postęp i skróty do trybów. [Porównanie ekranów i podglądy Compose](docs/zdajko-1.1-redesign.md)
