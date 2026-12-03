@@ -27,11 +27,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import pl.prawko.app.data.local.PrawkoDatabase
+import pl.prawko.app.data.signs.RoadSignsAssets
 import pl.prawko.app.data.signs.RoadSignsRepository
 import pl.prawko.app.domain.signs.RoadSign
 import pl.prawko.app.domain.signs.RoadSignsCatalog
@@ -69,7 +72,6 @@ class RoadSignsNavigationTest {
             }
         }
         awaitText("Poznane znaki").assertIsDisplayed()
-        capture("znaki-start")
         listNode("Ostrzegawcze").performClick()
         awaitText("Ostrzegawcze").assertIsDisplayed()
         compose.onNodeWithText("ZZ-997").assertDoesNotExist()
@@ -78,7 +80,6 @@ class RoadSignsNavigationTest {
         awaitText("DEMO · Plansza 2").assertIsDisplayed()
         compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription("Znak ZZ-992: DEMO · Plansza 2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Znak ZZ-992: DEMO · Plansza 2").assertIsDisplayed()
-        capture("znaki-szczegoly")
         compose.onNodeWithContentDescription("Dodaj do ulubionych").performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription("Usuń z ulubionych").fetchSemanticsNodes().isNotEmpty() }
         listNode("Ćwicz ten znak").performClick()
@@ -89,19 +90,47 @@ class RoadSignsNavigationTest {
         compose.onNodeWithContentDescription("Wróć").performClick()
         listNode("Wznów quiz").performClick()
         listNode("DEMO · Opis planszy 7").assertIsSelected()
-        capture("znaki-quiz")
         listNode("Sprawdź odpowiedź").performClick()
         listNode("Poprawna odpowiedź: DEMO · Opis planszy 2").assertIsDisplayed()
         listNode("Pokaż wynik").performClick()
         awaitText("Wynik quizu").assertIsDisplayed()
         awaitText("Błędy: 1").assertIsDisplayed()
-        capture("znaki-wynik")
         compose.onNodeWithContentDescription("Wróć").performClick()
         listNode("Historia quizów").performClick()
         listNode("0/1 poprawnych", substring = true).performClick()
         awaitText("Wynik quizu").assertIsDisplayed()
         listNode("Powtórz błędy").performClick()
         awaitText("Pytanie 1 z 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun packagedOfficialCatalogOpensInAirplaneModeAndRunsARealQuiz() {
+        val assets = RoadSignsAssets(InstrumentationRegistry.getInstrumentation().targetContext.assets)
+        val packaged = runBlocking { requireNotNull(assets.catalog()) { "Missing bundled road signs" } }
+        assertEquals(380, packaged.signs.size)
+        val feature = RoadSignsFeature(RoadSignsRepository(database), assets::catalog, assets::bitmap)
+        compose.setContent {
+            PrawkoTheme { RoadSignsDestination(feature) {} }
+        }
+        awaitText("0 z 380").assertIsDisplayed()
+        capture("znaki-start")
+        compose.onNodeWithText("Szukaj po kodzie, nazwie lub znaczeniu").performTextReplacement("A7")
+        awaitText("A-7").performClick()
+        val artworkDescription = "Znak A-7: ustąp pierwszeństwa"
+        awaitImage(artworkDescription).assertIsDisplayed()
+        capture("znaki-szczegoly")
+
+        listNode("Ćwicz ten znak").performClick()
+        awaitText("Pytanie 1 z 1").assertIsDisplayed()
+        awaitImage("Żółty trójkąt z czerwonym obrzeżem. Wierzchołek trójkąta jest u dołu, brak symbolu w środku.").assertIsDisplayed()
+        compose.onNodeWithContentDescription(artworkDescription).assertDoesNotExist()
+        capture("znaki-quiz")
+        listNode("ustąp pierwszeństwa").performClick()
+        listNode("Sprawdź odpowiedź").performClick()
+        listNode("Dobra odpowiedź").assertIsDisplayed()
+        listNode("Pokaż wynik").performClick()
+        awaitText("Poprawne odpowiedzi: 1 z 1").assertIsDisplayed()
+        capture("znaki-wynik")
     }
 
     private fun listNode(text: String, substring: Boolean = false): SemanticsNodeInteraction {
@@ -112,6 +141,11 @@ class RoadSignsNavigationTest {
     private fun awaitText(text: String): SemanticsNodeInteraction {
         compose.waitUntil(45_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
         return compose.onNodeWithText(text)
+    }
+
+    private fun awaitImage(description: String): SemanticsNodeInteraction {
+        compose.waitUntil(45_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+        return compose.onNodeWithContentDescription(description)
     }
 
     private fun capture(name: String) {

@@ -9,6 +9,7 @@ import com.google.gson.stream.JsonToken
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URI
+import java.security.MessageDigest
 import pl.prawko.app.domain.signs.RoadSign
 import pl.prawko.app.domain.signs.RoadSignsCatalog
 import pl.prawko.app.domain.signs.SignCitation
@@ -23,7 +24,7 @@ internal const val MaxSignGraphicBytes = 512 * 1_024
 private const val MaxCatalogBytes = 4 * 1_024 * 1_024
 private const val MaxSigns = 2_000
 private val OfficialDomains = setOf("eli.gov.pl", "api.sejm.gov.pl", "isap.sejm.gov.pl", "dziennikustaw.gov.pl", "www.gov.pl")
-private val Identifier = Regex("[A-Z]{1,3}-[0-9]{1,3}[a-z]?(?:-[a-z0-9]{1,20})?")
+private val Identifier = Regex("(?:[A-Z]{1,3}-[0-9]{1,3}[a-z]?(?:-[a-z0-9]{1,20})?|SB|ST|STK)")
 private val Version = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}")
 private val Day = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 private val Sha256 = Regex("[0-9a-f]{64}")
@@ -47,17 +48,20 @@ internal fun readRoadSigns(input: InputStream): RoadSignsCatalog {
     if (catalog.isComplete) {
         val inventory = root.getAsJsonObject("inventory")
         inventory.text("source").also { checkUrl(it, official = true) }
-        inventory.text("sha256", 64).also { require(Sha256.matches(it)) }
         val codes = inventory.strings("codes", MaxSigns)
         require(codes.size == signs.size && codes.toSet() == signs.mapTo(hashSetOf(), RoadSign::code)) { "Missing signs from inventory" }
+        val inventoryDigest = codes.joinToString("\n", postfix = "\n").toByteArray(Charsets.US_ASCII).signSha256()
+        require(inventory.text("sha256", 64) == inventoryDigest) { "Incorrect sign inventory checksum" }
     }
+    val labels = signs.associate { it.id to it.exercises?.answerLabel?.let(::normalizedSignText) }
     for (sign in signs) {
         val exercise = sign.exercises ?: continue
         val alternatives = exercise.distractorIds.map { id -> requireNotNull(catalog.byId[id]) { "Unknown sign for ${sign.code}" } }
         require(alternatives.none { it.id == sign.id || it.exercises == null }) { "Invalid alternatives for ${sign.code}" }
         val choices = alternatives + sign
         require(choices.distinctBy { it.graphic.sha256 }.size == choices.size) { "Ambiguous graphics for ${sign.code}" }
-        require(choices.distinctBy { normalizedSignText(requireNotNull(it.exercises).answerLabel) }.size == choices.size) {
+        val answerLabels = choices.map { requireNotNull(labels[it.id]) }
+        require(answerLabels.none(String::isBlank) && answerLabels.toSet().size == choices.size) {
             "Ambiguous answers for ${sign.code}"
         }
     }
@@ -131,3 +135,5 @@ internal fun InputStream.readBoundedBytes(limit: Int): ByteArray {
     }
     return output.toByteArray()
 }
+
+internal fun ByteArray.signSha256(): String = MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }

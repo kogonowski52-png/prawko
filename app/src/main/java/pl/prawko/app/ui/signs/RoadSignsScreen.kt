@@ -51,6 +51,7 @@ import pl.prawko.app.domain.signs.SignGraphic
 import pl.prawko.app.domain.signs.SignGroup
 import pl.prawko.app.domain.signs.SignProgress
 import pl.prawko.app.domain.signs.SignQuiz
+import pl.prawko.app.domain.signs.normalizedSignText
 import pl.prawko.app.domain.study.ReviewStatus
 import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.ContentCard
@@ -286,8 +287,11 @@ internal fun SignDetail(
             ContentCard {
                 PrawkoSectionLabel("Znaczenie")
                 Text(sign.meaning, style = MaterialTheme.typography.bodyLarge)
-                PrawkoSectionLabel("W skrócie")
-                Text(sign.summary, style = MaterialTheme.typography.bodyMedium)
+                val summary = normalizedSignText(sign.summary)
+                if (summary != normalizedSignText(sign.name) && summary != normalizedSignText(sign.meaning)) {
+                    PrawkoSectionLabel("W skrócie")
+                    Text(sign.summary, style = MaterialTheme.typography.bodyMedium)
+                }
                 sign.conditions?.let {
                     PrawkoSectionLabel("Warunki i wyjątki")
                     Text(it, style = MaterialTheme.typography.bodyMedium)

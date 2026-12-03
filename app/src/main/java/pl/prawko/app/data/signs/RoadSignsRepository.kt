@@ -6,10 +6,11 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.room.withTransaction
 import java.io.FileNotFoundException
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import pl.prawko.app.data.local.PrawkoDatabase
@@ -93,25 +94,29 @@ internal class RoadSignsRepository(
 }
 
 internal class RoadSignsAssets(private val assets: AssetManager) {
+    private val catalogLock = Mutex()
+    private var loadedCatalog: RoadSignsCatalog? = null
     private val cache = object : LruCache<String, Bitmap>(12 * 1_024 * 1_024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
     suspend fun catalog(): RoadSignsCatalog? = withContext(Dispatchers.IO) {
-        val input = try {
-            assets.open("$SignAssetRoot/catalog.json", AssetManager.ACCESS_STREAMING)
-        } catch (_: FileNotFoundException) {
-            return@withContext null
+        catalogLock.withLock {
+            loadedCatalog?.let { return@withLock it }
+            val input = try {
+                assets.open("$SignAssetRoot/catalog.json", AssetManager.ACCESS_STREAMING)
+            } catch (_: FileNotFoundException) {
+                return@withLock null
+            }
+            readRoadSigns(input).also { loadedCatalog = it }
         }
-        readRoadSigns(input)
     }
 
     suspend fun bitmap(graphic: SignGraphic): Bitmap = withContext(Dispatchers.IO) {
         cache.get(graphic.sha256)?.let { return@withContext it }
         val bytes = assets.open("$SignAssetRoot/${graphic.path}", AssetManager.ACCESS_STREAMING)
             .use { it.readBoundedBytes(MaxSignGraphicBytes) }
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        require(digest == graphic.sha256) { "Incorrect sign image checksum" }
+        require(bytes.signSha256() == graphic.sha256) { "Incorrect sign image checksum" }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         require(bounds.outMimeType == "image/png" && bounds.outWidth in 1..900 && bounds.outHeight in 1..900) { "Invalid sign image" }

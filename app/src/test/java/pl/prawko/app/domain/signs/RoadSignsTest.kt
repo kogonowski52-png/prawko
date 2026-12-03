@@ -1,5 +1,6 @@
 package pl.prawko.app.domain.signs
 
+import java.io.File
 import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
@@ -10,6 +11,28 @@ import pl.prawko.app.domain.study.ReviewStatus
 class RoadSignsTest {
     private val source = "https://eli.gov.pl/eli/DU/2026/133/ogl"
     private val codes = (991..995).map { "ZZ-$it" }
+
+    @Test
+    fun officiallyPackagedSignsIncludeAmendmentsAndSupportEveryQuizMode() {
+        val catalog = readRoadSigns(File("src/main/assets/road-signs/catalog.json").inputStream())
+        assertTrue(catalog.isComplete)
+        assertEquals(380, catalog.signs.size)
+        assertEquals(380, catalog.signs.map { it.graphic.sha256 }.toSet().size)
+        assertEquals(SignGroup.entries.toSet(), catalog.signs.map(RoadSign::group).toSet())
+        assertTrue(catalog.signs.all { !it.graphic.visualDescription.isNullOrBlank() })
+        assertTrue(catalog.byId.keys.containsAll(listOf("E-1c", "E-20a", "F-23", "F-24", "SB", "STK")))
+        assertFalse(catalog.byId.keys.any { it in setOf("E-1b", "E-2c", "E-14a", "E-15e") })
+        assertEquals("zły kierunek", catalog.search("F24", SignGroup.SUPPLEMENTARY).single().name)
+        assertTrue(catalog.byId.getValue("P-3").meaning.contains("na jezdni dwukierunkowej"))
+
+        val generator = SignQuizGenerator(catalog)
+        for (mode in SignQuizMode.entries) {
+            val candidates = if (mode == SignQuizMode.REVIEW) catalog.signs.take(40) else catalog.signs
+            val questions = generator.generate(mode, candidates, length = 40, random = Random(18))
+            assertEquals(40, questions.map(SignQuizQuestion::signId).toSet().size)
+            assertTrue(questions.all { it.options.size == if (it.mode == SignQuizMode.CLAIM) 2 else 4 })
+        }
+    }
 
     @Test
     fun searchesPolishNamesAndMeaningsAndCombinesGroupFiltersOffline() {

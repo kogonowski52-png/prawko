@@ -24,7 +24,7 @@ MAX_CATALOG = 4 * 1024 * 1024
 MAX_GRAPHIC = 512 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
 MAX_SIGNS = 2000
-CODE = re.compile(r'[A-Z]{1,3}-[0-9]{1,3}[a-z]?(?:-[a-z0-9]{1,20})?')
+CODE = re.compile(r'(?:[A-Z]{1,3}-[0-9]{1,3}[a-z]?(?:-[a-z0-9]{1,20})?|SB|ST|STK)')
 DIGEST = re.compile(r'[0-9a-f]{64}')
 GROUPS = set('WARNING PROHIBITION MANDATORY INFORMATION DIRECTION SUPPLEMENTARY RAILWAY HORIZONTAL PLATES '
              'CYCLING_ADDITIONAL TRAM_ADDITIONAL MILITARY_ADDITIONAL LIGHTS'.split())
@@ -158,7 +158,9 @@ def validate(raw, read_asset, image_names):
     if catalog['complete']:
         inventory = catalog['inventory']
         url(text(inventory, 'source'), official=True)
-        if not DIGEST.fullmatch(text(inventory, 'sha256', 64)) or set(code_list(inventory['codes'], MAX_SIGNS)) != codes:
+        inventory_codes = code_list(inventory['codes'], MAX_SIGNS)
+        inventory_bytes = ('\n'.join(inventory_codes) + '\n').encode('ascii')
+        if set(inventory_codes) != codes or hashlib.sha256(inventory_bytes).hexdigest() != text(inventory, 'sha256', 64):
             raise ValueError('Oznaczenie kompletności wymaga zgodności pełnego wykazu ze sprawdzonym źródłem.')
     for identifier, sign in table.items():
         if sign.get('exercises') is None:
@@ -259,8 +261,10 @@ def stage_from_pdfs(reviewed, pdf_directory, output):
                 region = sign.pop('pdfCrop')
                 key = text(region, 'pdf', 40)
                 metadata = source_files[key]
-                url(text(metadata, 'source'), official=True)
-                if sign['graphic']['source'] != metadata['source'] or sign['graphic']['basis'] != 'PL_ART_4_OFFICIAL_SIGN':
+                source = text(metadata, 'source')
+                url(source, official=True)
+                matching_sources = (source, f'{source}#page={region["page"]}')
+                if sign['graphic']['source'] not in matching_sources or sign['graphic']['basis'] != 'PL_ART_4_OFFICIAL_SIGN':
                     raise ValueError(f'Sprawdź źródło i podstawę użycia grafiki {sign["code"]}.')
                 if key not in documents:
                     file = text(metadata, 'file', 160)
