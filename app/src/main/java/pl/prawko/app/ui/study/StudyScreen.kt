@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import pl.prawko.app.domain.AnswerChoice
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.QuestionType
@@ -96,6 +97,7 @@ internal fun StudyScreen(
     resumeStudy: Boolean = false,
     onPlan: (() -> Unit)? = null,
     onTraining: (() -> Unit)? = null,
+    category: LicenseCategory = LicenseCategory.B,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
@@ -121,7 +123,7 @@ internal fun StudyScreen(
             )
             StudyContent(
                 model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
-                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining,
+                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category,
             )
         }
     }
@@ -141,6 +143,7 @@ private fun StudyContent(
     resumeStudy: Boolean,
     onPlan: (() -> Unit)?,
     onTraining: (() -> Unit)?,
+    category: LicenseCategory,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
@@ -266,6 +269,7 @@ private fun StudyContent(
             modifier = modifier,
             onPlan = onPlan,
             onTraining = onTraining,
+            category = category,
         )
     }
 }
@@ -297,6 +301,7 @@ private fun StudySetup(
     modifier: Modifier,
     onPlan: (() -> Unit)? = null,
     onTraining: (() -> Unit)? = null,
+    category: LicenseCategory = LicenseCategory.B,
 ) {
     val filters = state.filters
     val counts = remember(pool, state.progress) {
@@ -331,7 +336,7 @@ private fun StudySetup(
                     else -> "Nauka pytań"
                 }
                 if (reviewExam) StudyHeader(title, onBack)
-                else ScreenTitle(title, description = "Kategoria B")
+                else ScreenTitle(title, description = "Kategoria ${category.name}")
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

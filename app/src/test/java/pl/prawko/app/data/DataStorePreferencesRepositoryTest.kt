@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.StudyGoal
@@ -38,6 +39,10 @@ class DataStorePreferencesRepositoryTest {
             repository.setExamMode(ExamMode.QUICK)
             repository.setStudyGoal(StudyGoal.INTENSIVE)
             repository.setPremiumPlan(PremiumPlanSettings(true, 36, 75))
+            repository.setCategory(LicenseCategory.C)
+            assertEquals(StudyGoal.STANDARD, repository.preferences.first().studyGoal)
+            assertEquals(PremiumPlanSettings(), repository.preferences.first().premiumPlan)
+            repository.setStudyGoal(StudyGoal.LIGHT)
         } finally {
             firstStoreJob.cancelAndJoin()
         }
@@ -47,6 +52,9 @@ class DataStorePreferencesRepositoryTest {
             produceFile = { file },
         )
         val reopenedRepository = DataStorePreferencesRepository(reopenedStore)
+        assertEquals(LicenseCategory.C, reopenedRepository.preferences.first().category)
+        assertEquals(StudyGoal.LIGHT, reopenedRepository.preferences.first().studyGoal)
+        reopenedRepository.setCategory(LicenseCategory.B)
         assertEquals(
             UserPreferences(onboardingCompleted = true, appearance = Appearance.DARK, examMode = ExamMode.QUICK, studyGoal = StudyGoal.INTENSIVE,
                 premiumPlan = PremiumPlanSettings(true, 36, 75),

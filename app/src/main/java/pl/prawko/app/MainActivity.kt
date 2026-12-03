@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
@@ -17,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.ui.PrawkoViewModel
 import pl.prawko.app.ui.navigation.PrawkoApp
 import pl.prawko.app.ui.navigation.PrawkoFeatures
@@ -28,7 +30,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<PrawkoViewModel> {
         viewModelFactory {
             initializer {
-                PrawkoViewModel(container.preferencesRepository, container.questionRepository)
+                PrawkoViewModel(container.preferencesRepository, container::questions)
             }
         }
     }
@@ -38,12 +40,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            val features = remember {
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val category = state.preferences?.category ?: LicenseCategory.B
+            val features = remember(category) {
+                val progress = container.studyProgress(category)
                 PrawkoFeatures(
-                    questionRepository = container.questionRepository,
-                    studyProgressRepository = container.studyProgressRepository,
-                    studyReviewRepository = container.studyReviewRepository,
-                    examRepository = container.examRepository,
+                    questionRepository = container.questions(category),
+                    studyProgressRepository = progress,
+                    studyReviewRepository = container.studyReviews(progress),
+                    examRepository = container.exams(category),
                     mediaRepository = container.mediaRepository,
                     isDemo = BuildConfig.PRAWKO_DEMO,
                     installMediaPack = { version, input, checksum ->
@@ -51,11 +56,11 @@ class MainActivity : ComponentActivity() {
                     },
                     catalogPreviewSettings = container.catalogPreview?.settings,
                     mediaFolderImport = if (container.catalogPreview != null) container.mediaFolderImport else null,
-                    mediaDownloader = container.mediaDownloader,
+                    mediaDownloader = container.mediaDownloader.takeIf { category == LicenseCategory.B },
                     premium = container.premium,
+                    categorySummaries = if (BuildConfig.PRAWKO_DEMO) null else container::categorySummaries,
                 )
             }
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (state.preferences?.appearance) {
                 Appearance.LIGHT -> false
@@ -72,16 +77,19 @@ class MainActivity : ComponentActivity() {
 
             PrawkoTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    PrawkoApp(
-                        state = state,
-                        features = features,
-                        onCompleteOnboarding = viewModel::completeOnboarding,
-                        onAppearanceChange = viewModel::setAppearance,
-                        onExamModeChange = viewModel::setExamMode,
-                        onStudyGoalChange = viewModel::setStudyGoal,
-                        onPremiumPlanChange = viewModel::setPremiumPlan,
-                        onErrorShown = viewModel::clearError,
-                    )
+                    key(category) {
+                        PrawkoApp(
+                            state = state,
+                            features = features,
+                            onCompleteOnboarding = viewModel::completeOnboarding,
+                            onAppearanceChange = viewModel::setAppearance,
+                            onExamModeChange = viewModel::setExamMode,
+                            onStudyGoalChange = viewModel::setStudyGoal,
+                            onPremiumPlanChange = viewModel::setPremiumPlan,
+                            onErrorShown = viewModel::clearError,
+                            onCategoryChange = viewModel::setCategory,
+                        )
+                    }
                 }
             }
         }

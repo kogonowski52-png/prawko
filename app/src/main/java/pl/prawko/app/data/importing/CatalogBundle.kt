@@ -2,11 +2,12 @@ package pl.prawko.app.data.importing
 
 internal data class CatalogBundle(
     val datasetVersion: String,
-    val category: String,
+    val category: String?,
     val source: String,
     val sourceReference: String,
     val sourceSha256: String,
     val questions: List<CatalogQuestion>,
+    val enabledCategories: Set<String> = setOfNotNull(category),
 )
 
 internal data class CatalogQuestion(

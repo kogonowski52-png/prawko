@@ -80,7 +80,7 @@ internal class LocalCatalogRepository(
         }
 
         val (bundle, payloadSha256) = parsed
-        if (bundle.category != LicenseCategory.B.name) {
+        if (bundle.category != null && bundle.category != LicenseCategory.B.name || bundle.enabledCategories.isEmpty()) {
             return@withContext LocalCatalogImportResult.Failure.WRONG_CATEGORY
         }
         if (bundle.source != DatasetSource.DEMO.name) {

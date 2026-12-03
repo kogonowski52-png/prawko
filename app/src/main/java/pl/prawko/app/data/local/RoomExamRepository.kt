@@ -4,23 +4,27 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.exam.ExamAnswer
 import pl.prawko.app.domain.exam.ExamHistoryItem
 import pl.prawko.app.domain.exam.ExamQuestion
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamSession
 
-internal class RoomExamRepository(private val database: PrawkoDatabase) : ExamRepository {
+internal class RoomExamRepository(
+    private val database: PrawkoDatabase,
+    private val category: LicenseCategory = LicenseCategory.B,
+) : ExamRepository {
     private val dao = database.examAttemptDao()
 
-    override val activeSession: Flow<ExamSession?> = dao.observeActive()
+    override val activeSession: Flow<ExamSession?> = dao.observeActive(category)
         .map { it?.toSession() }
         .distinctUntilChanged()
 
     override fun observeSession(sessionId: String): Flow<ExamSession?> =
-        dao.observeAttempt(sessionId).map { it?.toSession() }.distinctUntilChanged()
+        dao.observeAttempt(sessionId, category).map { it?.toSession() }.distinctUntilChanged()
 
-    override fun observeResults(): Flow<List<ExamHistoryItem>> = dao.observeResults()
+    override fun observeResults(): Flow<List<ExamHistoryItem>> = dao.observeResults(category)
         .map { rows ->
             rows.map {
                 ExamHistoryItem(it.toSession(), requireNotNull(it.attempt.completedAtEpochMs))
@@ -29,7 +33,7 @@ internal class RoomExamRepository(private val database: PrawkoDatabase) : ExamRe
         .distinctUntilChanged()
 
     override suspend fun start(session: ExamSession): Boolean = database.withTransaction {
-        require(session.id.isNotBlank() && session.datasetVersion.isNotBlank())
+        require(session.category == category && session.id.isNotBlank() && session.datasetVersion.isNotBlank())
         require(session.completion == null && session.completedAtEpochMs == null)
         require(session.questions.isNotEmpty() && session.answers.isEmpty() && session.selection == null)
         if (dao.insertAttempt(session.toEntity()) == -1L) return@withTransaction false
@@ -51,7 +55,7 @@ internal class RoomExamRepository(private val database: PrawkoDatabase) : ExamRe
 
     override suspend fun save(previous: ExamSession, session: ExamSession): Boolean = database.withTransaction {
         checkTransition(previous, session)
-        val stored = dao.attempt(previous.id)?.toSession() ?: return@withTransaction false
+        val stored = dao.attempt(previous.id, category)?.toSession() ?: return@withTransaction false
         if (stored == session) return@withTransaction true
         if (stored != previous || stored.completion != null) return@withTransaction false
 

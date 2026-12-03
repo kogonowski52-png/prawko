@@ -11,6 +11,7 @@ import java.nio.charset.CodingErrorAction
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import kotlin.properties.ReadOnlyProperty
+import pl.prawko.app.domain.LicenseCategory
 
 private const val MaxPackageBytes = 32 * 1024 * 1024L
 private const val MaxQuestions = 50_000
@@ -43,22 +44,35 @@ private fun JsonReader.readBundle(): CatalogBundle {
     val record = JsonRecord()
     val schemaVersion by record.field("schemaVersion") { integer() }
     val datasetVersion by record.field("datasetVersion") { text(80) }
-    val category by record.field("category") { text(16) }
+    val declaredCategory by record.optional("category") { text(16) }
+    val declaredEnabled by record.optional("enabledCategories") { array(LicenseCategory.entries.size) { text(16) } }
     val source by record.field("source") { text(17) }
     val sourceReference by record.field("sourceReference") { text(2_048) }
     val sourceSha256 by record.field("sourceSha256") { text(64) }
     val questions by record.field("questions") { array(MaxQuestions) { readQuestion() } }
     record.read(this)
 
-    require(schemaVersion == 1) { "Unsupported catalog schema" }
+    require(schemaVersion == 1 || schemaVersion == 2) { "Unsupported catalog schema" }
     require(DatasetVersionPattern.matches(datasetVersion)) { "Invalid dataset version" }
-    require(CategoryPattern.matches(category)) { "Invalid selected category" }
     require(source == "VERIFIED_OFFICIAL" || source == "DEMO") { "Invalid dataset source" }
     require(Sha256Pattern.matches(sourceSha256)) { "Invalid source SHA-256" }
     require(questions.isNotEmpty()) { "Empty catalog" }
     require(questions.distinctBy { it.id }.size == questions.size) { "Repeated question ID" }
-    require(questions.all { category in it.categories }) { "A question lacks the selected category" }
-    return CatalogBundle(datasetVersion, category, source, sourceReference, sourceSha256, questions)
+    val category = declaredCategory
+    val enabled = declaredEnabled
+    val active = if (schemaVersion == 1) {
+        require(category != null && CategoryPattern.matches(category) && enabled == null) { "Invalid selected category" }
+        require(questions.all { category in it.categories }) { "A question lacks the selected category" }
+        setOf(category)
+    } else {
+        require(category == null && enabled != null && enabled.distinct() == enabled) { "Invalid enabled categories" }
+        val supported = LicenseCategory.entries.mapTo(hashSetOf()) { it.name }
+        val represented = questions.flatMapTo(hashSetOf()) { it.categories }
+        require(enabled.all { it in supported && it in represented }) { "Enabled category has no supported questions" }
+        require(questions.all { it.categories.any(supported::contains) }) { "Question outside supported categories" }
+        enabled.toSet()
+    }
+    return CatalogBundle(datasetVersion, category, source, sourceReference, sourceSha256, questions, active)
 }
 
 private fun JsonReader.readQuestion(): CatalogQuestion {
@@ -164,6 +178,14 @@ private inline fun <T> JsonReader.array(limit: Int, readItem: () -> T): List<T> 
 /** Reads declared fields in any JSON object order and detects duplicate, unknown and missing keys. */
 private class JsonRecord {
     private val fields = mutableMapOf<String, JsonReader.() -> Unit>()
+    private val optionals = mutableSetOf<String>()
+
+    fun <T> optional(name: String, readValue: JsonReader.() -> T): ReadOnlyProperty<Any?, T?> {
+        var parsed: T? = null
+        optionals += name
+        fields[name] = { parsed = readValue() }
+        return ReadOnlyProperty { _, _ -> parsed }
+    }
 
     fun <T> field(name: String, readValue: JsonReader.() -> T): ReadOnlyProperty<Any?, T> {
         var parsed: Result<T>? = null
@@ -180,7 +202,8 @@ private class JsonRecord {
             reader.readValue()
         }
         reader.endObject()
-        require(fields.isEmpty()) { "Missing required fields: ${fields.keys.joinToString()}" }
+        val missing = fields.keys - optionals
+        require(missing.isEmpty()) { "Missing required fields: ${missing.joinToString()}" }
     }
 }
 

@@ -56,12 +56,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import pl.prawko.app.BuildConfig
 import pl.prawko.app.data.media.MediaFolderImport
 import pl.prawko.app.data.media.MediaDownloader
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.CategorySummary
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.StudyProgressRepository
@@ -78,6 +81,7 @@ import pl.prawko.app.ui.PrawkoUiState
 import pl.prawko.app.ui.components.CatalogModeBanner
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSymbol
+import pl.prawko.app.ui.category.CategoryDestination
 import pl.prawko.app.ui.dashboard.DashboardDestination
 import pl.prawko.app.ui.exam.ExamScreen
 import pl.prawko.app.ui.onboarding.OnboardingScreen
@@ -114,12 +118,14 @@ internal class PrawkoFeatures(
     val mediaFolderImport: MediaFolderImport? = null,
     val mediaDownloader: MediaDownloader? = null,
     val premium: PremiumServices? = null,
+    val categorySummaries: (() -> Flow<List<CategorySummary>>)? = null,
 )
 
 private const val PremiumOfferRoute = "premium"
 private const val PremiumTrainingRoute = "premium/training"
 private const val PremiumStatisticsRoute = "premium/statistics"
 private const val PremiumPlanRoute = "premium/plan"
+private const val CategoriesRoute = "categories"
 private const val PlanRoute = "study/plan"
 private const val ReadinessRoute = "progress/readiness"
 private const val SmartSessionRoute = "study/session/{sessionId}"
@@ -154,6 +160,7 @@ internal fun PrawkoApp(
     onExamModeChange: (ExamMode) -> Unit = {},
     onStudyGoalChange: (StudyGoal) -> Unit = {},
     onPremiumPlanChange: (PremiumPlanSettings) -> Unit = {},
+    onCategoryChange: (LicenseCategory) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val navController = rememberNavController()
@@ -162,8 +169,9 @@ internal fun PrawkoApp(
     val tab = AppTab.entries.firstOrNull { it.route == currentEntry?.destination?.route }
         ?.takeUnless { it == AppTab.EXAM && focusedExam == currentEntry?.id }
     val preferences = state.preferences
+    val category = preferences?.category ?: LicenseCategory.B
     val progressModel: ProgressViewModel = viewModel(
-        key = "main-progress:${state.datasetVersion.orEmpty()}",
+        key = "main-progress:${category.name}:${state.datasetVersion.orEmpty()}",
         factory = remember(features, state.datasetVersion) {
             viewModelFactory {
                 initializer {
@@ -187,7 +195,7 @@ internal fun PrawkoApp(
     val planOptions = if (activePremium && customPlan.enabled) ReviewPlanOptions(customPlan.count, customPlan.newPercent)
     else ReviewPlanOptions(studyGoal.questionCount)
     val planModel: StudyPlanViewModel = viewModel(
-        key = "study-plan:${state.datasetVersion.orEmpty()}",
+        key = "study-plan:${category.name}:${state.datasetVersion.orEmpty()}",
         factory = remember(features, state.datasetVersion, progressModel) {
             viewModelFactory {
                 initializer {
@@ -201,6 +209,9 @@ internal fun PrawkoApp(
     LaunchedEffect(planModel, planOptions) { planModel.setGoal(planOptions) }
     val screenScope = rememberCoroutineScope()
     var openingStudy by remember(planModel) { mutableStateOf(false) }
+    val openCategories: (() -> Unit)? = features.categorySummaries?.let {
+        { navController.navigate(CategoriesRoute) { launchSingleTop = true } }
+    }
     val openPlan: () -> Unit = { navController.navigate(PlanRoute) { launchSingleTop = true } }
     val openReadiness: () -> Unit = { navController.navigate(ReadinessRoute) { launchSingleTop = true } }
     val openSession: (String) -> Unit = { id ->
@@ -305,6 +316,8 @@ internal fun PrawkoApp(
                         onPlan = openPlan,
                         onReadiness = openReadiness,
                         availability = state.questionAvailability,
+                        category = category,
+                        onCategories = openCategories,
                         onExam = { navController.openExam(it) },
                         onStudy = { resume ->
                             navController.selectTab(AppTab.STUDY)
@@ -318,6 +331,19 @@ internal fun PrawkoApp(
                         onSettings = { navController.selectTab(AppTab.SETTINGS) },
                         onResult = { navController.openResult(it) },
                     )
+                }
+                features.categorySummaries?.let { summaries ->
+                    composable(CategoriesRoute) {
+                        CategoryDestination(
+                            active = category,
+                            observeSummaries = summaries,
+                            onSelect = { chosen ->
+                                if (category == chosen) navController.selectTab(AppTab.DASHBOARD)
+                                else onCategoryChange(chosen)
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
                 composable("modes") {
                     LaunchedEffect(Unit) {
@@ -337,6 +363,8 @@ internal fun PrawkoApp(
                         onDownload = { navController.navigate(MediaDownloadRoute) },
                         onPremium = openPremium.takeIf { premium != null },
                         premiumActive = activePremium,
+                        category = category,
+                        onCategories = openCategories,
                         onTestTools = features.catalogPreviewSettings?.let { { navController.navigate(TestToolsRoute) } },
                     )
                 }
@@ -368,6 +396,7 @@ internal fun PrawkoApp(
                     StudyDestination(
                         datasetVersion = state.datasetVersion,
                         features = features,
+                        category = category,
                         onBack = { navController.popBackStack() },
                         onStats = { navController.selectTab(AppTab.PROGRESS) },
                         requestedCollection = StudyCollection.entries.firstOrNull { it.name == requested },
@@ -389,6 +418,7 @@ internal fun PrawkoApp(
                     StudyDestination(
                         datasetVersion = version,
                         features = features,
+                        category = category,
                         initialMistakeIds = List(ids.length(), ids::getString).toSet(),
                         onBack = { navController.popBackStack() },
                         onStats = { navController.selectTab(AppTab.PROGRESS) },
@@ -486,6 +516,7 @@ internal fun PrawkoApp(
                         mediaRepository = features.mediaRepository,
                         isDemo = features.isDemo,
                         preferredMode = preferences.examMode,
+                        category = category,
                         requestedMode = ExamMode.entries.firstOrNull { it.name == requested },
                         onModeRequestHandled = { entry.savedStateHandle.set<String?>(ExamModeRequest, null) },
                         onRunningChanged = { running ->

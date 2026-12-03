@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
@@ -31,19 +32,25 @@ internal class DataStorePreferencesRepository(
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { stored ->
+            val category = stored.activeCategory()
             UserPreferences(
+                category = category,
                 onboardingCompleted = stored[OnboardingCompleted] ?: false,
                 appearance = Appearance.entries.firstOrNull { it.name == stored[AppearanceMode] }
                     ?: Appearance.SYSTEM,
-                examMode = ExamMode.entries.firstOrNull { it.name == stored[LastExamMode] } ?: ExamMode.WORD,
-                studyGoal = StudyGoal.entries.firstOrNull { it.questionCount == stored[StudyDailyGoal] } ?: StudyGoal.STANDARD,
+                examMode = ExamMode.entries.firstOrNull { it.name == stored[category.examMode()] } ?: ExamMode.WORD,
+                studyGoal = StudyGoal.entries.firstOrNull { it.questionCount == stored[category.dailyGoal()] } ?: StudyGoal.STANDARD,
                 premiumPlan = PremiumPlanSettings(
-                    enabled = stored[CustomPlanEnabled] ?: false,
-                    count = stored[CustomPlanCount]?.coerceIn(1, MaxStudyQuestions) ?: 40,
-                    newPercent = stored[CustomPlanShare]?.coerceIn(0, 100) ?: 50,
+                    enabled = stored[category.customEnabled()] ?: false,
+                    count = stored[category.customCount()]?.coerceIn(1, MaxStudyQuestions) ?: 40,
+                    newPercent = stored[category.customShare()]?.coerceIn(0, 100) ?: 50,
                 ),
             )
         }
+
+    override suspend fun setCategory(category: LicenseCategory) {
+        dataStore.edit { stored -> stored[ActiveCategory] = category.name }
+    }
 
     override suspend fun completeOnboarding() {
         dataStore.edit { stored -> stored[OnboardingCompleted] = true }
@@ -54,28 +61,35 @@ internal class DataStorePreferencesRepository(
     }
 
     override suspend fun setExamMode(mode: ExamMode) {
-        dataStore.edit { stored -> stored[LastExamMode] = mode.name }
+        dataStore.edit { stored -> stored[stored.activeCategory().examMode()] = mode.name }
     }
 
     override suspend fun setStudyGoal(goal: StudyGoal) {
-        dataStore.edit { stored -> stored[StudyDailyGoal] = goal.questionCount }
+        dataStore.edit { stored -> stored[stored.activeCategory().dailyGoal()] = goal.questionCount }
     }
 
     override suspend fun setPremiumPlan(plan: PremiumPlanSettings) {
         dataStore.edit { stored ->
-            stored[CustomPlanEnabled] = plan.enabled
-            stored[CustomPlanCount] = plan.count
-            stored[CustomPlanShare] = plan.newPercent
+            val category = stored.activeCategory()
+            stored[category.customEnabled()] = plan.enabled
+            stored[category.customCount()] = plan.count
+            stored[category.customShare()] = plan.newPercent
         }
     }
 
+    private fun Preferences.activeCategory() = LicenseCategory.entries.firstOrNull { it.name == this[ActiveCategory] }
+        ?: LicenseCategory.B
+
+    private fun LicenseCategory.key(name: String): String = if (this == LicenseCategory.B) name else "$name.${this.name}"
+    private fun LicenseCategory.examMode() = stringPreferencesKey(key("exam_mode"))
+    private fun LicenseCategory.dailyGoal() = intPreferencesKey(key("study_daily_goal"))
+    private fun LicenseCategory.customEnabled() = booleanPreferencesKey(key("custom_plan_enabled"))
+    private fun LicenseCategory.customCount() = intPreferencesKey(key("custom_plan_count"))
+    private fun LicenseCategory.customShare() = intPreferencesKey(key("custom_plan_share"))
+
     private companion object {
-        val CustomPlanEnabled = booleanPreferencesKey("custom_plan_enabled")
-        val CustomPlanCount = intPreferencesKey("custom_plan_count")
-        val CustomPlanShare = intPreferencesKey("custom_plan_share")
-        val StudyDailyGoal = intPreferencesKey("study_daily_goal")
+        val ActiveCategory = stringPreferencesKey("active_category")
         val OnboardingCompleted = booleanPreferencesKey("onboarding_completed")
         val AppearanceMode = stringPreferencesKey("appearance")
-        val LastExamMode = stringPreferencesKey("exam_mode")
     }
 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.primaryMediaReference
 import pl.prawko.app.ui.settings.OfflineSettingsSummary
 import pl.prawko.app.ui.settings.SettingsScreen
@@ -29,6 +30,8 @@ internal fun SettingsDestination(
     onTestTools: (() -> Unit)?,
     onPremium: (() -> Unit)? = null,
     premiumActive: Boolean = false,
+    category: LicenseCategory = LicenseCategory.B,
+    onCategories: (() -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -38,7 +41,7 @@ internal fun SettingsDestination(
             CatalogSettingsOverview(0, OfflineSettingsSummary("Zdjęcia i filmy pojawią się po dodaniu pytań."))
         } else {
             try {
-                withContext(Dispatchers.IO) { features.settingsOverview(version) }
+                withContext(Dispatchers.IO) { features.settingsOverview(version, category) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -56,6 +59,8 @@ internal fun SettingsDestination(
         onTestTools = onTestTools,
         onPremium = onPremium,
         premiumActive = premiumActive,
+        category = category,
+        onCategories = onCategories,
         onPrivacyPolicy = privacyUrl?.let { url ->
             {
                 try {
@@ -68,7 +73,7 @@ internal fun SettingsDestination(
     )
 }
 
-private suspend fun PrawkoFeatures.settingsOverview(version: String): CatalogSettingsOverview {
+private suspend fun PrawkoFeatures.settingsOverview(version: String, category: LicenseCategory): CatalogSettingsOverview {
     val questions = questionRepository.observeQuestions(version).first()
     val offline = if (mediaDownloader?.version == version) {
         val status = mediaDownloader.offlineStatus()
@@ -86,6 +91,8 @@ private suspend fun PrawkoFeatures.settingsOverview(version: String): CatalogSet
         when {
             withMedia.isEmpty() -> OfflineSettingsSummary("Ten katalog zawiera pytania tekstowe.")
             mediaRepository.availableQuestions(withMedia, online = false).size == withMedia.size -> OfflineSettingsSummary()
+            category != LicenseCategory.B && catalogPreviewSettings == null ->
+                OfflineSettingsSummary("Zdjęcia i filmy tej kategorii pobierają się podczas nauki i egzaminu.")
             else -> OfflineSettingsSummary("Część zdjęć lub filmów jest niedostępna.")
         }
     }

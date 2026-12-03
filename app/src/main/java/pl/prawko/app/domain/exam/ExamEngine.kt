@@ -18,6 +18,11 @@ object ExamRules {
     const val BASIC_READING_TIME_MS = 20_000L
     const val BASIC_ANSWER_TIME_MS = 15_000L
     const val SPECIALIST_TIME_MS = 50_000L
+
+    internal fun hasAllQuotas(buckets: Iterable<Pair<String, Int>>): Boolean {
+        val counts = buckets.groupingBy { it }.eachCount()
+        return Quotas.all { (counts[it.type.name to it.points] ?: 0) >= it.count }
+    }
 }
 
 data class ExamShortage(

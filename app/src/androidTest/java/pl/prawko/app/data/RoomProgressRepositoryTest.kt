@@ -26,6 +26,7 @@ import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.MIGRATION_6_7
+import pl.prawko.app.data.local.MIGRATION_7_8
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -434,9 +435,76 @@ class RoomProgressRepositoryTest {
         }
     }
 
+    @Test
+    fun migrationFromSevenRetainsAllBDataAndIsolatesSharedQuestionAndExamSlots() = runBlocking {
+        val name = "zdajko-migration-v7-${UUID.randomUUID()}.db"
+        val version = "DEMO-from-v2"
+        val id = "DEMO-existing"
+        val moment = 1_800_000_000_000L
+        val day = studyDay(moment)
+        val b = demoQuestion().copy(id = id, datasetVersion = version, categories = setOf("B", "C"))
+        val c = b.copy(category = LicenseCategory.C)
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 7) { db ->
+                    db.execSQL("INSERT INTO active_question_datasets VALUES ('B', '$version')")
+                    db.execSQL("INSERT INTO study_favorites VALUES ('$version', '$id')")
+                    db.execSQL("INSERT INTO study_answers VALUES (1, 'DEMO-previous', '$version', '$id', 'YES', 1, $moment)")
+                    db.execSQL("INSERT INTO study_review_progress VALUES ('$version', '$id', 1, 1, 1, $day, ${day + 1})")
+                    db.execSQL("INSERT INTO study_review_sessions VALUES ('DEMO-B-daily', '$version', $day, 1, 0, $day)")
+                    db.execSQL("INSERT INTO study_review_questions VALUES ('DEMO-B-daily', 0, '$id', 'NEW', 'YES', 1, 1)")
+                    db.execSQL("INSERT INTO study_training_presets VALUES ('$version', 'DEMO-Saved', 20, NULL, NULL, NULL, 1)")
+                    db.execSQL(
+                        """INSERT INTO exam_attempts
+                           (id, datasetVersion, category, bootId, startedAtElapsedMs, startedAtEpochMs, questionStartedAtElapsedMs, completion, completedAtEpochMs)
+                           VALUES ('DEMO-B-ended', '$version', 'B', 'DEMO-boot', 0, 100000, 20000, 'COMPLETED', 120000)""",
+                    )
+                    db.execSQL(
+                        """INSERT INTO exam_attempt_questions (attemptId, position, questionId, type, points, correctChoice, isAnswered, answerChoice)
+                           VALUES ('DEMO-B-ended', 0, '$id', 'BASIC', 1, 'YES', 1, 'YES')""",
+                    )
+                }
+            }
+            openDatabase(name).useDatabase { database ->
+                val answersB = RoomStudyProgressRepository(database)
+                val answersC = RoomStudyProgressRepository(database, LicenseCategory.C)
+                val planB = RoomStudyReviewRepository(database, answersB) { moment }
+                val planC = RoomStudyReviewRepository(database, answersC) { moment }
+                assertEquals(StudyQuestionProgress(1, 1, true, true), answersB.observeProgress(version).first().getValue(id))
+                assertEquals("DEMO-previous", database.studyProgressDao().recordedAnswer("DEMO-previous")?.attemptId)
+                assertEquals("DEMO-Saved", planB.observeTrainingPresets(version).first().single().name)
+                assertEquals("DEMO-B-daily", planB.openToday(listOf(b), ReviewPlanOptions(20)))
+                assertEquals(AnswerChoice.YES, planB.observeSession(version, "DEMO-B-daily").first()?.current?.selection)
+                assertTrue(answersC.observeProgress(version).first().isEmpty())
+                assertTrue(planC.observeTrainingPresets(version).first().isEmpty())
+                val sessionC = requireNotNull(planC.openToday(listOf(c), ReviewPlanOptions(20)))
+                assertTrue(sessionC != "DEMO-B-daily")
+                assertNull(planC.observeSession(version, "DEMO-B-daily").first())
+                planC.select(sessionC, 0, c, AnswerChoice.NO)
+                planC.check(sessionC, 0, c)
+                assertEquals(StudyQuestionProgress(1, 0, false, false), answersC.observeProgress(version).first().getValue(id))
+                assertEquals(StudyQuestionProgress(1, 1, true, true), answersB.observeProgress(version).first().getValue(id))
+
+                val examB = RoomExamRepository(database)
+                val examC = RoomExamRepository(database, LicenseCategory.C)
+                val openB = demoSession("DEMO-B-open").copy(datasetVersion = version)
+                val openC = openB.copy(id = "DEMO-C-open", category = LicenseCategory.C)
+                assertTrue(examB.start(openB))
+                assertTrue(examC.start(openC))
+                assertEquals(openB, examB.activeSession.first())
+                assertEquals(openC, examC.activeSession.first())
+                assertEquals(1, examB.observeResults().first().single().session.score)
+                assertTrue(examC.observeResults().first().isEmpty())
+                assertNull(examC.observeSession("DEMO-B-ended").first())
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
     private fun openDatabase(name: String) =
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
             .build()
 
     private inline fun <T> PrawkoDatabase.useDatabase(block: (PrawkoDatabase) -> T): T =

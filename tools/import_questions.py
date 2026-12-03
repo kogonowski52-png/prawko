@@ -23,6 +23,7 @@ from catalog_media import resolve_media
 
 
 SCHEMA_VERSION = 1
+THEORY_CATEGORIES = ("AM", "A1", "A2", "A", "B1", "B", "C1", "C", "D1", "D", "T")
 COLUMN_COUNT = 27
 MAX_XML_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -396,6 +397,8 @@ def ingest_rows(rows, category, report):
     all_main_media = []
     pjm_references = {role: 0 for _, role in MEDIA_COLUMNS[1:]}
     questions = []
+    available = Counter()
+    rejected = Counter()
     for row in rows:
         identifier = row.cells[1].strip()
         if not any(value.strip() for value in row.cells[1:]) and not row.invalid_cells:
@@ -403,7 +406,7 @@ def ingest_rows(rows, category, report):
             counts[key] += 1
             continue
         categories = parse_categories(row.cells[10])
-        selected = category in categories
+        selected = category in categories if category is not None else any(code in THEORY_CATEGORIES for code in categories)
         if identifier and selected:
             counts["selectedCategoryRecords"] += 1
         if identifier:
@@ -421,16 +424,23 @@ def ingest_rows(rows, category, report):
         question, issues = validate_row(row, duplicate_ids, categories)
         if issues:
             counts["rejectedRecords"] += 1
+            rejected.update(categories)
             if selected:
                 counts["rejectedSelectedCategoryRecords"] += 1
             report["errors"].append({
                 "row": row.number,
                 "questionId": identifier or None,
                 "selectedCategory": selected,
+                "categories": categories,
                 "issues": issues,
             })
         elif selected:
             questions.append(question)
+            available.update(categories)
+    if category is None:
+        report["categories"] = {
+            code: {"imported": available[code], "rejected": rejected[code]} for code in THEORY_CATEGORIES
+        }
     counts["importedRecords"] = len(questions)
     counts["mainMediaExtensions"] = dict(Counter(PurePosixPath(name).suffix.lower() for name in all_main_media))
     counts["uniqueMainMediaNames"] = len(set(all_main_media))
@@ -466,7 +476,7 @@ def run_import(args):
         raise CatalogError("Katalog wyjściowy musi być nowy lub pusty.")
     output.parent.mkdir(parents=True, exist_ok=True)
     report = {
-        "schemaVersion": SCHEMA_VERSION,
+        "schemaVersion": SCHEMA_VERSION if args.category is not None else 2,
         "datasetVersion": args.dataset_version,
         "source": "VERIFIED_OFFICIAL" if args.verified_official else "DEMO",
         "sourceReference": args.source_reference.strip(),
@@ -482,7 +492,7 @@ def run_import(args):
         try:
             questions = load_questions(args.xlsx, args.category, report)
             if not questions:
-                raise CatalogError(f"Brak poprawnych pytań kategorii {args.category}.")
+                raise CatalogError("Brak poprawnych pytań w wybranych kategoriach.")
             if len(questions) > MAX_BUNDLE_ROWS:
                 raise CatalogError(f"Zestaw przekracza limit {MAX_BUNDLE_ROWS} pytań obsługiwanych w aplikacji.")
             names = {item["originalName"] for question in questions for item in question["media"]}
@@ -516,6 +526,11 @@ def run_import(args):
                 key: report[key]
                 for key in ("schemaVersion", "datasetVersion", "source", "sourceReference", "sourceSha256", "category")
             }
+            if args.category is None:
+                del bundle["category"]
+                bundle["enabledCategories"] = [
+                    code for code, counts in report["categories"].items() if counts["imported"]
+                ] if bundle["source"] == "DEMO" else []
             bundle["questions"] = questions
             write_json(stage / "media-manifest.json", media_report)
             bundle_path = stage / "questions.json"
@@ -543,7 +558,10 @@ def main(argv=None):
     parser.add_argument("--dataset-version", required=True)
     parser.add_argument("--source-reference", required=True)
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--category", default="B", type=lambda value: value.strip().upper())
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--category", default="B", type=lambda value: value.strip().upper())
+    selection.add_argument("--all-categories", action="store_const", const=None, dest="category",
+                           help="Przygotuj jeden katalog z jedenastoma kategoriami i wspólnymi rekordami pytań.")
     parser.add_argument("--verified-official", action="store_true")
     parser.add_argument("--rights-verified", action="store_true")
     parser.add_argument("--media-zip", action="append", type=Path, default=[])
@@ -554,7 +572,7 @@ def main(argv=None):
         parser.error("Identyfikator wersji musi mieć 1–80 znaków ASCII z zestawu liter, cyfr, kropki, _ i -.")
     if not args.source_reference.strip() or not valid_text(args.source_reference.strip(), 2048):
         parser.error("Odwołanie do źródła musi mieć od 1 do 2048 znaków bez niedozwolonych znaków sterujących.")
-    if len(args.category) > 16 or not CATEGORY_CODE.fullmatch(args.category):
+    if args.category is not None and (len(args.category) > 16 or not CATEGORY_CODE.fullmatch(args.category)):
         parser.error("Niepoprawny kod kategorii.")
     if (args.verified_official or args.prepare_media) and not args.rights_verified:
         parser.error("Opcje --verified-official i --prepare-media wymagają potwierdzenia --rights-verified.")
@@ -568,7 +586,8 @@ def main(argv=None):
     if report["status"] == "failed":
         print(report["fatalError"], file=sys.stderr)
         return 2
-    print(f"Zaimportowano {report['counts']['importedRecords']} pytań kategorii {args.category}. Raport: {args.output_dir / 'import-report.json'}")
+    label = args.category or "teoretycznych"
+    print(f"Zaimportowano {report['counts']['importedRecords']} pytań kategorii {label}. Raport: {args.output_dir / 'import-report.json'}")
     if report["media"]["archiveErrors"] or report["media"]["failures"]:
         print("Nie udało się odczytać lub przygotować części archiwów lub mediów. Sprawdź manifest.", file=sys.stderr)
         return 3

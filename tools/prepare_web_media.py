@@ -2,6 +2,7 @@
 """Stage single-file Zdajko media for a static HTTPS host and test the published endpoints."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -129,7 +130,9 @@ def stage(catalog: dict, sums: Path, index_sha: str, output: Path) -> None:
     print(f"Do publikacji: {len(seen)} plików ({total / 1024**3:.2f} GiB) w {output / 'media'}.")
 
 
-def probe_asset(path: str, mime: str, *, range_request: bool) -> None:
+def probe_asset(path: str, mime: str, *, range_request: bool, quiet: bool = False) -> None:
+    if not ASSET.fullmatch(path):
+        raise ValueError("Niedozwolona ścieżka multimediów.")
     headers = {"Accept-Encoding": "identity", "User-Agent": "Zdajko-media-check"}
     if range_request:
         headers["Range"] = "bytes=0-4095"
@@ -150,7 +153,7 @@ def probe_asset(path: str, mime: str, *, range_request: bool) -> None:
                 raise ValueError(f"{kind}: odpowiedź jest niepełna.")
             if range_request:
                 match = re.fullmatch(r"bytes 0-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
-                if not match or not length <= int(match[2]) <= MAX_FILE_BYTES or int(match[1]) + 1 != length or body[4:8] != b"ftyp":
+                if not match or not length <= int(match[2]) <= MAX_FILE_BYTES or int(match[1]) + 1 != length or length != min(4096, int(match[2])) or body[4:8] != b"ftyp":
                     raise ValueError("MP4: nieprawidłowy Content-Range lub nagłówek filmu.")
             elif not body.startswith(b"\xff\xd8") or hashlib.sha256(body).hexdigest() != Path(path).stem:
                 raise ValueError("JPG: treść nie zgadza się z oczekiwanym obrazem.")
@@ -158,11 +161,13 @@ def probe_asset(path: str, mime: str, *, range_request: bool) -> None:
         raise ValueError(f"{kind}: serwer udostępniania plików zwrócił HTTP {error.code}.") from None
     except (OSError, URLError):
         raise ValueError(f"{kind}: połączenie z serwerem przez HTTPS nie powiodło się.") from None
-    print(f"{kind}: poprawny HTTPS, {'zakres HTTP 206' if range_request else 'SHA-256'} oraz nagłówki.")
+    if not quiet:
+        print(f"{kind}: poprawny HTTPS, {'zakres HTTP 206' if range_request else 'SHA-256'} oraz nagłówki.")
 
 
 def probe(catalog: dict) -> None:
-    paths = sorted(paths_in(catalog))
+    enabled = catalog.get("enabledCategories")
+    paths = sorted(paths_in(catalog) if enabled is None else primary_paths(catalog, set(enabled)))
     failed = []
     for extension, mime in ((".jpg", "image/jpeg"), (".mp4", "video/mp4")):
         try:
@@ -174,6 +179,48 @@ def probe(catalog: dict) -> None:
         raise ValueError(" ".join(failed))
 
 
+def verify_full_asset(path: str) -> None:
+    request = Request(BASE_URL + path, headers={"Accept-Encoding": "identity", "User-Agent": "Zdajko-media-check"})
+    with build_opener(NoRedirect).open(request, timeout=30) as response:
+        length = int(response.headers.get("Content-Length", "0"))
+        mime = "image/jpeg" if path.endswith(".jpg") else "video/mp4"
+        if (response.status != 200 or not 1 <= length <= MAX_FILE_BYTES or
+                response.headers.get_content_type() != mime or response.headers.get("Content-Encoding", "identity") != "identity"):
+            raise ValueError("Niepoprawna odpowiedź podczas pełnej kontroli SHA-256.")
+        digest = hashlib.sha256()
+        remaining = length
+        while remaining:
+            chunk = response.read(min(1024 * 1024, remaining))
+            if not chunk:
+                raise ValueError("Przerwano pobieranie przed sprawdzeniem SHA-256.")
+            digest.update(chunk)
+            remaining -= len(chunk)
+        if response.read(1) or digest.hexdigest() != Path(path).stem:
+            raise ValueError("SHA-256 na serwerze różni się od nazwy pliku.")
+
+
+def audit_assets(paths: set[str], full_mp4: set[str] = frozenset()) -> list[dict]:
+    def check(path):
+        video = path.endswith(".mp4")
+        try:
+            probe_asset(path, "video/mp4" if video else "image/jpeg", range_request=video, quiet=True)
+            if path in full_mp4 and video:
+                verify_full_asset(path)
+            return None
+        except (ValueError, OSError, URLError) as error:
+            return {"path": path, "error": str(error)}
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        return [failure for failure in executor.map(check, sorted(paths)) if failure is not None]
+
+
+def primary_paths(catalog: dict, categories: set[str]) -> set[str]:
+    return {
+        item["assetPath"] for question in catalog["questions"] if categories.intersection(question["categories"])
+        for item in question["media"] if item["role"] == "QUESTION" and item["assetPath"] is not None
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -181,17 +228,31 @@ def main(argv=None):
     upload.add_argument("--sums", type=Path, required=True)
     upload.add_argument("--index-sha256", required=True)
     upload.add_argument("--output", type=Path, required=True)
-    check = commands.add_parser("probe", help="Sprawdź po jednym JPG i MP4 z hostingu")
-    for command in (upload, check):
-        command.add_argument("--catalog", type=Path, required=True)
-        command.add_argument("--catalog-sha256", required=True)
+    upload.add_argument("--catalog", type=Path, required=True)
+    upload.add_argument("--catalog-sha256", required=True)
+    for command, help_text in (
+        ("probe", "Sprawdź po jednym JPG i MP4 z hostingu"),
+        ("audit", "Sprawdź każdy główny materiał aktywnych nowych kategorii"),
+    ):
+        check = commands.add_parser(command, help=help_text)
+        check.add_argument("--catalog", type=Path, required=True)
+        check.add_argument("--catalog-sha256", required=True)
     args = parser.parse_args(argv)
     try:
         catalog = validate_release(read_bounded(args.catalog, MAX_CATALOG_BYTES), args.catalog_sha256.lower())
         if args.command == "prepare":
             stage(catalog, args.sums, args.index_sha256, args.output)
-        else:
+        elif args.command == "probe":
             probe(catalog)
+        else:
+            enabled = set(catalog.get("enabledCategories", ["B"])) - {"B"}
+            if enabled:
+                paths = primary_paths(catalog, enabled)
+                failures = audit_assets(paths)
+                if failures:
+                    raise ValueError(f"{len(failures)} z {len(paths)} głównych materiałów jest niedostępnych. "
+                                     f"Przykład: {failures[0]['path']} ({failures[0]['error']})")
+                print(f"Sprawdzono {len(paths)} głównych materiałów dla {', '.join(sorted(enabled))}.")
     except (OSError, ValueError, TypeError, KeyError, BadZipFile) as error:
         print(f"Sprawdzanie multimediów przerwane. {error}", file=sys.stderr)
         return 2

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.prawko.app.domain.AnswerChoice
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.StudyProgressRepository
 import pl.prawko.app.domain.StudyQuestionProgress
@@ -13,11 +14,14 @@ import pl.prawko.app.domain.correctChoice
 import pl.prawko.app.domain.study.ReviewProgress
 import pl.prawko.app.domain.study.studyDay
 
-internal class RoomStudyProgressRepository(private val database: PrawkoDatabase) : StudyProgressRepository {
+internal class RoomStudyProgressRepository(
+    private val database: PrawkoDatabase,
+    internal val category: LicenseCategory = LicenseCategory.B,
+) : StudyProgressRepository {
     private val dao = database.studyProgressDao()
 
     override fun observeProgress(datasetVersion: String): Flow<Map<String, StudyQuestionProgress>> =
-        dao.observeProgress(datasetVersion)
+        dao.observeProgress(datasetVersion, category.name)
             .map { rows ->
                 rows.associate { row ->
                     row.questionId to StudyQuestionProgress(
@@ -43,13 +47,13 @@ internal class RoomStudyProgressRepository(private val database: PrawkoDatabase)
         attemptId: String,
         answeredAt: Long,
     ): ReviewProgress {
-        require(attemptId.isNotBlank() && choice in question.answers.choices)
+        require(question.category == category && attemptId.isNotBlank() && choice in question.answers.choices)
         val reviewDao = database.studyReviewDao()
-        val previous = reviewDao.progress(question.datasetVersion, question.id)?.toProgress() ?: ReviewProgress()
+        val previous = reviewDao.progress(question.datasetVersion, category.name, question.id)?.toProgress() ?: ReviewProgress()
         val existing = dao.recordedAnswer(attemptId)
         if (existing != null) {
             check(existing.datasetVersion == question.datasetVersion && existing.questionId == question.id)
-            check(existing.choice == choice)
+            check(existing.choice == choice && existing.category == category.name)
             return previous
         }
         val correct = question.answers.correctChoice == choice
@@ -61,19 +65,20 @@ internal class RoomStudyProgressRepository(private val database: PrawkoDatabase)
                 choice = choice,
                 correct = correct,
                 answeredAtEpochMs = answeredAt,
+                category = category.name,
             ),
         )
         return previous.answer(correct, studyDay(answeredAt)).also {
-            reviewDao.saveProgress(it.toEntity(question.datasetVersion, question.id))
+            reviewDao.saveProgress(it.toEntity(question.datasetVersion, question.id, category.name))
         }
     }
 
     override suspend fun setFavorite(datasetVersion: String, questionId: String, isFavorite: Boolean) {
         require(datasetVersion.isNotBlank() && questionId.isNotBlank())
         if (isFavorite) {
-            dao.addFavorite(StudyFavoriteEntity(datasetVersion, questionId))
+            dao.addFavorite(StudyFavoriteEntity(datasetVersion, questionId, category.name))
         } else {
-            dao.removeFavorite(datasetVersion, questionId)
+            dao.removeFavorite(datasetVersion, questionId, category.name)
         }
     }
 }

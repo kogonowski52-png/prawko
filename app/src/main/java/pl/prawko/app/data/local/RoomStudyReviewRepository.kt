@@ -35,24 +35,25 @@ internal class RoomStudyReviewRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) : StudyReviewRepository {
     private val dao = database.studyReviewDao()
+    private val category = answers.category.name
 
-    override fun observeReviews(datasetVersion: String) = dao.observeProgress(datasetVersion)
+    override fun observeReviews(datasetVersion: String) = dao.observeProgress(datasetVersion, category)
         .map { rows -> rows.associate { it.questionId to it.toProgress() } }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
     override fun observeFavorite(datasetVersion: String, questionId: String) =
-        database.studyProgressDao().observeFavorite(datasetVersion, questionId).distinctUntilChanged()
+        database.studyProgressDao().observeFavorite(datasetVersion, questionId, category).distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observePlan(datasetVersion: String, today: Long) = dao.observeFirstDay(datasetVersion)
+    override fun observePlan(datasetVersion: String, today: Long) = dao.observeFirstDay(datasetVersion, category)
         .map { planStart(today, it) }
         .distinctUntilChanged()
-        .flatMapLatest { first -> dao.observePlan(datasetVersion, first, first + 6).map { StudyPlanRecords(first, today, it) } }
+        .flatMapLatest { first -> dao.observePlan(datasetVersion, category, first, first + 6).map { StudyPlanRecords(first, today, it) } }
         .distinctUntilChanged()
 
     override fun observeSession(datasetVersion: String, sessionId: String) =
-        dao.observeSession(datasetVersion, sessionId).map { row ->
+        dao.observeSession(datasetVersion, category, sessionId).map { row ->
             row?.let { ReviewSession(it.summary, it.current, it.requiresPremium) }
         }.distinctUntilChanged()
 
@@ -73,15 +74,15 @@ internal class RoomStudyReviewRepository(
         select: (List<Question>, Map<String, ReviewProgress>, Long) -> List<ReviewCandidate>,
     ): String? = withContext(Dispatchers.Default) {
         val version = questions.firstOrNull()?.datasetVersion ?: return@withContext null
-        val distinct = questions.filter { it.datasetVersion == version }.distinctBy(Question::id)
+        val distinct = questions.filter { it.datasetVersion == version && it.category == answers.category && category in it.categories }.distinctBy(Question::id)
         val day = studyDay(now())
         database.withTransaction {
-            if (daily) dao.sessionForDay(version, day)?.let { return@withTransaction it }
-            val progress = dao.progress(version).associate { it.questionId to it.toProgress() }
+            if (daily) dao.sessionForDay(version, category, day)?.let { return@withTransaction it }
+            val progress = dao.progress(version, category).associate { it.questionId to it.toProgress() }
             val queue = select(distinct, progress, day)
             if (queue.isEmpty()) return@withTransaction null
             val id = UUID.randomUUID().toString()
-            dao.addSession(StudyReviewSessionEntity(id, version, day, queue.size, dailySlot = day.takeIf { daily }))
+            dao.addSession(StudyReviewSessionEntity(id, version, day, queue.size, dailySlot = day.takeIf { daily }, category = category))
             dao.addQuestions(queue.mapIndexed { position, candidate ->
                 StudyReviewQuestionEntity(id, position, candidate.question.id, candidate.kind)
             })
@@ -89,7 +90,7 @@ internal class RoomStudyReviewRepository(
         }
     }
 
-    override fun observeTrainingPresets(datasetVersion: String) = dao.observePresets(datasetVersion).map { presets ->
+    override fun observeTrainingPresets(datasetVersion: String) = dao.observePresets(datasetVersion, category).map { presets ->
         presets.map { TrainingPreset(it.name, it.toOptions()) }
     }.distinctUntilChanged()
 
@@ -97,16 +98,16 @@ internal class RoomStudyReviewRepository(
         require(preset.name == preset.name.trim() && preset.name.length in 1..36)
         val options = preset.options
         dao.savePreset(
-            TrainingPresetEntity(datasetVersion, preset.name, options.count, options.type, options.points, options.status, options.randomOrder),
+            TrainingPresetEntity(datasetVersion, preset.name, options.count, options.type, options.points, options.status, options.randomOrder, category),
         )
     }
 
-    override suspend fun deletePreset(datasetVersion: String, name: String) = dao.deletePreset(datasetVersion, name)
+    override suspend fun deletePreset(datasetVersion: String, name: String) = dao.deletePreset(datasetVersion, category, name)
 
     override suspend fun analytics(questions: List<Question>): PremiumAnalytics = withContext(Dispatchers.Default) {
         val version = questions.first().datasetVersion
         val (progress, answers, sessions) = database.withTransaction {
-            Triple(dao.progress(version), dao.answers(version), dao.recentSessions(version))
+            Triple(dao.progress(version, category), dao.answers(version, category), dao.recentSessions(version, category))
         }
         buildPremiumAnalytics(questions, progress.associate { it.questionId to it.toProgress() }, answers, sessions, studyDay(now()))
     }
@@ -131,15 +132,16 @@ internal class RoomStudyReviewRepository(
 
     override suspend fun advance(sessionId: String, position: Int) {
         database.withTransaction {
+            if (dao.session(sessionId, category)?.position != position) return@withTransaction
             val question = dao.sessionQuestion(sessionId, position)
             if (question?.correct != null) dao.advance(sessionId, position)
         }
     }
 
     private suspend fun currentQuestion(id: String, position: Int, question: Question): StudyReviewQuestionEntity? {
-        val session = dao.session(id) ?: return null
+        val session = dao.session(id, category) ?: return null
         if (session.position != position) return null
-        check(session.datasetVersion == question.datasetVersion)
+        check(session.datasetVersion == question.datasetVersion && question.category == answers.category)
         return dao.sessionQuestion(id, position)?.also { check(it.questionId == question.id) }
     }
 }

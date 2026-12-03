@@ -120,6 +120,30 @@ class CatalogImportTest(unittest.TestCase):
     def read(self, directory, name):
         return json.loads((directory / name).read_text(encoding="utf-8"))
 
+    def test_imports_all_theory_categories_and_keeps_shared_content_once(self):
+        categories = ("AM", "A1", "A2", "A", "B1", "B", "C1", "C", "D1", "D", "T")
+        write_workbook(self.workbook, [
+            question("0001", ", ".join(categories), c8="DEMO-shared.jpg"),
+            *[question(str(index), category) for index, category in enumerate(categories, start=2)],
+            question("0022", "B+E, C+E, D+E, PT"),
+            question("0023", "A, C"),
+            question("0023", "B"),
+        ])
+        execution, output = self.invoke("--all-categories")
+        self.assertEqual(0, execution.returncode, execution.stderr)
+        data = self.read(output, "questions.json")
+        self.assertEqual(2, data["schemaVersion"])
+        self.assertEqual(list(categories), data["enabledCategories"])
+        self.assertEqual(list(categories), data["questions"][0]["categories"])
+        self.assertEqual(1, len(data["questions"][0]["media"]))
+        self.assertEqual(12, len(data["questions"]))
+        self.assertEqual(12, len({question["id"] for question in data["questions"]}))
+        self.assertNotIn("0022", {question["id"] for question in data["questions"]})
+        report = self.read(output, "import-report.json")
+        self.assertEqual({2}, {counts["imported"] for counts in report["categories"].values()})
+        self.assertEqual({"A", "B", "C"}, {code for code, counts in report["categories"].items() if counts["rejected"]})
+        self.assertEqual(["W trakcie weryfikacji"], report["ignoredSheets"])
+
     def test_imports_only_catalog_and_exact_category_and_preserves_sparse_fields(self):
         write_workbook(self.workbook, [
             question("0007", " B1, b, B+E, B ", c3=("s", 0), c8=" Zdjęcie ścieżka.JPG ",

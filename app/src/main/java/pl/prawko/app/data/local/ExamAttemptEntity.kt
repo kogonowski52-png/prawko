@@ -16,8 +16,8 @@ import pl.prawko.app.domain.exam.ExamMode
 @Entity(
     tableName = "exam_attempts",
     indices = [
-        Index(value = ["activeSlot"], unique = true),
-        Index(value = ["completedAtEpochMs"]),
+        Index(value = ["category", "activeSlot"], unique = true),
+        Index(value = ["category", "completedAtEpochMs"]),
     ],
 )
 internal data class ExamAttemptEntity(

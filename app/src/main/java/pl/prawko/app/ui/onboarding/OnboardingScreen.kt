@@ -67,7 +67,7 @@ private fun Welcome(modifier: Modifier = Modifier) {
         color = PrawkoPalette.Hero, contentColor = Color.White,
     ) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LabelPill("Kategoria B", PrawkoPalette.HeroRaised, PrawkoPalette.Mint)
+            LabelPill("Nauka teorii", PrawkoPalette.HeroRaised, PrawkoPalette.Mint)
             Text("Przygotuj się do prawa jazdy", Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
             Text(
                 "Ćwicz teorię i sprawdź się na egzaminie próbnym.",

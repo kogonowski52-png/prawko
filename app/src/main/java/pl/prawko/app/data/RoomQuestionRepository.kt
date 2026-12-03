@@ -28,12 +28,13 @@ import pl.prawko.app.domain.QuestionTranslation
 internal class RoomQuestionRepository(
     private val dao: QuestionDao,
     private val source: DatasetSource = DatasetSource.VERIFIED_OFFICIAL,
+    private val category: LicenseCategory = LicenseCategory.B,
 ) : QuestionRepository {
     private val catalogLock = Mutex()
     private var lastCatalog: Pair<String, List<Question>>? = null
 
     override val activeDatasetVersion: Flow<String?> =
-        dao.observeActiveVersion(LicenseCategory.B.name, source)
+        dao.observeActiveVersion(category.name, source)
             .catch { error ->
                 if (error is SQLiteException) emit(null) else throw error
             }
@@ -50,7 +51,7 @@ internal class RoomQuestionRepository(
             emit(cached)
             return@flow
         }
-        emitAll(dao.observeQuestions(datasetVersion, LicenseCategory.B.name, source)
+        emitAll(dao.observeQuestions(datasetVersion, category.name, source)
             .map { rows ->
                 if (rows.isEmpty()) return@map emptyList()
 
@@ -61,7 +62,7 @@ internal class RoomQuestionRepository(
             })
     }.flowOn(Dispatchers.Default)
 
-    // Dataset versions and their linked rows are immutable after atomic installation.
+    // The app completes any official expansion before the first read. Test imports use versioned datasets.
     private suspend fun readCatalog(version: String, rows: List<QuestionEntity>): List<Question> {
         val categories = dao.categories(version).groupBy({ it.questionId }, { it.category })
         val translations = dao.translations(version).groupBy({ it.questionId }) {
@@ -71,12 +72,13 @@ internal class RoomQuestionRepository(
             QuestionMediaReference(it.role, it.originalName, it.assetPath, it.type)
         }
         return rows.map { row ->
-            row.toDomain(categories[row.id].orEmpty().toSet(), translations[row.id].orEmpty(), media[row.id].orEmpty())
+            row.toDomain(category, categories[row.id].orEmpty().toSet(), translations[row.id].orEmpty(), media[row.id].orEmpty())
         }
     }
 }
 
 private fun QuestionEntity.toDomain(
+    category: LicenseCategory,
     categories: Set<String>,
     translations: List<QuestionTranslation>,
     media: List<QuestionMediaReference>,
@@ -95,7 +97,7 @@ private fun QuestionEntity.toDomain(
     return Question(
         id = id,
         datasetVersion = datasetVersion,
-        category = LicenseCategory.B,
+        category = category,
         prompt = prompt,
         points = points,
         answers = answers,

@@ -19,9 +19,9 @@ internal interface StudyProgressDao {
     @Query(
         """
         WITH touched AS (
-            SELECT questionId FROM study_review_progress WHERE datasetVersion = :datasetVersion
+            SELECT questionId FROM study_review_progress WHERE datasetVersion = :datasetVersion AND category = :category
             UNION
-            SELECT questionId FROM study_favorites WHERE datasetVersion = :datasetVersion
+            SELECT questionId FROM study_favorites WHERE datasetVersion = :datasetVersion AND category = :category
         )
         SELECT
             touched.questionId,
@@ -30,14 +30,14 @@ internal interface StudyProgressDao {
             (p.streak > 0) AS lastCorrect,
             f.questionId IS NOT NULL AS isFavorite
         FROM touched
-        LEFT JOIN study_review_progress p ON p.datasetVersion = :datasetVersion AND p.questionId = touched.questionId
-        LEFT JOIN study_favorites f ON f.datasetVersion = :datasetVersion AND f.questionId = touched.questionId
+        LEFT JOIN study_review_progress p ON p.datasetVersion = :datasetVersion AND p.category = :category AND p.questionId = touched.questionId
+        LEFT JOIN study_favorites f ON f.datasetVersion = :datasetVersion AND f.category = :category AND f.questionId = touched.questionId
         """,
     )
-    fun observeProgress(datasetVersion: String): Flow<List<StudyProgressRow>>
+    fun observeProgress(datasetVersion: String, category: String): Flow<List<StudyProgressRow>>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM study_favorites WHERE datasetVersion = :datasetVersion AND questionId = :questionId)")
-    fun observeFavorite(datasetVersion: String, questionId: String): Flow<Boolean>
+    @Query("SELECT EXISTS(SELECT 1 FROM study_favorites WHERE datasetVersion = :datasetVersion AND category = :category AND questionId = :questionId)")
+    fun observeFavorite(datasetVersion: String, questionId: String, category: String): Flow<Boolean>
 
     @Query("SELECT * FROM study_answers WHERE attemptId = :attemptId")
     suspend fun recordedAnswer(attemptId: String): StudyAnswerEntity?
@@ -48,6 +48,6 @@ internal interface StudyProgressDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addFavorite(favorite: StudyFavoriteEntity)
 
-    @Query("DELETE FROM study_favorites WHERE datasetVersion = :datasetVersion AND questionId = :questionId")
-    suspend fun removeFavorite(datasetVersion: String, questionId: String)
+    @Query("DELETE FROM study_favorites WHERE datasetVersion = :datasetVersion AND category = :category AND questionId = :questionId")
+    suspend fun removeFavorite(datasetVersion: String, questionId: String, category: String)
 }

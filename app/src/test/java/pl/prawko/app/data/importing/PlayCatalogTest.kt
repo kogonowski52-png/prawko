@@ -52,8 +52,8 @@ class PlayCatalogTest {
         val catalogPath = System.getProperty("prawko.play.catalog")
         assumeNotNull(catalogPath)
         val catalog = readPlayCatalog(File(requireNotNull(catalogPath)).inputStream(), BuildConfig.PLAY_CATALOG_SHA256)
-        assertEquals(2_128, catalog.bundle.questions.size)
-        assertEquals("B", catalog.bundle.category)
+        assertEquals(2_128, catalog.bundle.questions.count { "B" in it.categories })
+        assertTrue("B" in catalog.bundle.enabledCategories)
     }
 
     private fun demoQuestions(count: Int): String = (1..count).joinToString(prefix = "[", postfix = "]") { index ->

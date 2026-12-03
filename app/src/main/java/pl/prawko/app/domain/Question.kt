@@ -1,8 +1,10 @@
 package pl.prawko.app.domain
 
 enum class LicenseCategory {
-    B,
+    B, AM, A1, A2, A, B1, C1, C, D1, D, T,
 }
+
+internal data class CategorySummary(val category: String, val questionCount: Int, val answered: Int)
 
 enum class QuestionType {
     BASIC,

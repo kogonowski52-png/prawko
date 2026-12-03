@@ -19,6 +19,35 @@ import pl.prawko.app.domain.availableChoices
 
 class ExamEngineTest {
     @Test
+    fun everySupportedCategoryDrawsItsOwnQuestionsAndUsesTheSameWordRules() {
+        val categories = LicenseCategory.entries
+        val base = pool()
+        val all = categories.flatMap { category ->
+            base.map { question ->
+                question.copy(id = "DEMO-${category.name}-${question.id}", category = category, categories = setOf(category.name))
+            }
+        }
+        for (category in categories) {
+            val draw = ExamEngine.draw(all, base.first().datasetVersion, category, { true }, Random(3))
+                as ExamDrawResult.Ready
+            val questions = draw.questions
+            assertEquals(32, questions.distinctBy { it.questionId }.size)
+            assertEquals(74, questions.sumOf { it.points })
+            assertTrue(questions.take(20).all { it.type == QuestionType.BASIC })
+            assertTrue(questions.drop(20).all { it.type == QuestionType.SPECIALIST })
+            assertTrue(questions.all { it.questionId.startsWith("DEMO-${category.name}-") })
+            val started = ExamEngine.start("DEMO-${category.name}", base.first().datasetVersion, category, questions, clock(0))
+            assertEquals(25 * 60_000L, started.remainingMs(clock(0)))
+            assertEquals(20_000L, started.phaseRemainingMs(clock(0)))
+            assertEquals(15_000L, started.phaseRemainingMs(clock(20_000)))
+            assertEquals(50_000L, ExamEngine.reconcile(started, clock(700_000)).phaseRemainingMs(clock(700_000)))
+            assertEquals(68, ExamRules.PASS_SCORE)
+            val outside = all.filterNot { it.category == category }
+            assertTrue(ExamEngine.draw(outside, base.first().datasetVersion, category, { true }) is ExamDrawResult.Insufficient)
+        }
+    }
+
+    @Test
     fun drawsExactSectionsAndPointQuotasFromActiveCategoryForEverySeed() {
         val extra = testQuestion("DEMO-extra", QuestionType.BASIC, 3)
         val candidates = pool() + listOf(

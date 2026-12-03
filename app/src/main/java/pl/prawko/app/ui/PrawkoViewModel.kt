@@ -3,13 +3,17 @@ package pl.prawko.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.PreferencesRepository
 import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.domain.QuestionRepository
@@ -25,28 +29,33 @@ data class PrawkoUiState(
     val preferenceWriteFailed: Boolean = false,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PrawkoViewModel(
     private val preferencesRepository: PreferencesRepository,
-    questionRepository: QuestionRepository,
+    questions: (LicenseCategory) -> QuestionRepository,
 ) : ViewModel() {
     private val preferenceWriteFailed = MutableStateFlow(false)
 
     val uiState: StateFlow<PrawkoUiState> = combine(
-        preferencesRepository.preferences,
-        questionRepository.activeDatasetVersion,
+        preferencesRepository.preferences.flatMapLatest { preferences ->
+            questions(preferences.category).activeDatasetVersion.map { version ->
+                PrawkoUiState(
+                    preferences = preferences,
+                    questionAvailability = if (version == null) QuestionAvailability.UNAVAILABLE else QuestionAvailability.AVAILABLE,
+                    datasetVersion = version,
+                )
+            }
+        },
         preferenceWriteFailed,
-    ) { preferences, version, writeFailed ->
-        PrawkoUiState(
-            preferences = preferences,
-            questionAvailability = if (version == null) QuestionAvailability.UNAVAILABLE else QuestionAvailability.AVAILABLE,
-            datasetVersion = version,
-            preferenceWriteFailed = writeFailed,
-        )
+    ) { state, writeFailed ->
+        state.copy(preferenceWriteFailed = writeFailed)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PrawkoUiState(),
     )
+
+    fun setCategory(category: LicenseCategory) = savePreference { preferencesRepository.setCategory(category) }
 
     fun completeOnboarding() = savePreference { preferencesRepository.completeOnboarding() }
 

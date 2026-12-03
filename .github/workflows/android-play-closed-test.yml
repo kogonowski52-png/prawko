@@ -10,7 +10,7 @@ on:
       version_name:
         description: Version displayed in Google Play
         type: string
-        default: '1.3.0'
+        default: '1.4.0'
 
 permissions:
   contents: read
@@ -61,8 +61,8 @@ jobs:
       - name: Test, lint and build Zdajko
         run: |
           version_code=$((10000 + GITHUB_RUN_NUMBER))
-          if (( version_code <= 10008 )); then
-            echo '::error::An update must have a versionCode higher than 10008.'
+          if (( version_code <= 10009 )); then
+            echo '::error::An update must have a versionCode higher than 10009.'
             exit 1
           fi
           echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
@@ -92,6 +92,12 @@ jobs:
           python3 tools/verify_play_release.py verify app/build/outputs/bundle/release/app-release.aab \
             --bundletool "$bundletool" --catalog-sha256 "$PRAWKO_PLAY_CATALOG_SHA256" \
             --version-code "$ZDAJKO_VERSION_CODE" --version-name "$ZDAJKO_VERSION_NAME"
+
+      - name: Check hosted media of newly enabled categories
+        run: |
+          python3 tools/prepare_web_media.py audit \
+            --catalog "$RUNNER_TEMP/zdajko-catalog/questions.json" \
+            --catalog-sha256 "$PRAWKO_PLAY_CATALOG_SHA256"
 
       - name: Sign with the Google Play upload key
         env:

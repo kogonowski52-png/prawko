@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.catch
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSymbol
@@ -51,14 +52,15 @@ internal fun StudyDestination(
     resumeStudy: Boolean = false,
     onPlan: (() -> Unit)? = null,
     onTraining: (() -> Unit)? = null,
+    category: LicenseCategory = LicenseCategory.B,
 ) {
     if (datasetVersion == null) {
         StudyMessage(
             title = "Brak bazy pytań",
             description = if (features.catalogPreviewSettings != null) {
-                "Wczytaj plik questions.json kategorii B w Ustawieniach."
+                "Wczytaj plik questions.json dla kategorii ${category.name} w Ustawieniach."
             } else {
-                "Do rozpoczęcia nauki potrzebny jest zweryfikowany katalog kategorii B."
+                "Do rozpoczęcia nauki potrzebny jest zweryfikowany katalog kategorii ${category.name}."
             },
             onBack = onBack,
         )
@@ -106,6 +108,7 @@ internal fun StudyDestination(
                     resumeStudy = resumeStudy,
                     onPlan = onPlan,
                     onTraining = onTraining,
+                    category = category,
                 )
             }
         }

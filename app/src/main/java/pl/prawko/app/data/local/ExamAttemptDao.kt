@@ -8,24 +8,25 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import pl.prawko.app.domain.AnswerChoice
+import pl.prawko.app.domain.LicenseCategory
 
 @Dao
 internal interface ExamAttemptDao {
     @Transaction
-    @Query("SELECT * FROM exam_attempts WHERE activeSlot = 1")
-    fun observeActive(): Flow<ExamAttemptWithQuestions?>
+    @Query("SELECT * FROM exam_attempts WHERE category = :category AND activeSlot = 1")
+    fun observeActive(category: LicenseCategory): Flow<ExamAttemptWithQuestions?>
 
     @Transaction
-    @Query("SELECT * FROM exam_attempts WHERE id = :id")
-    fun observeAttempt(id: String): Flow<ExamAttemptWithQuestions?>
+    @Query("SELECT * FROM exam_attempts WHERE id = :id AND category = :category")
+    fun observeAttempt(id: String, category: LicenseCategory): Flow<ExamAttemptWithQuestions?>
 
     @Transaction
-    @Query("SELECT * FROM exam_attempts WHERE id = :id")
-    suspend fun attempt(id: String): ExamAttemptWithQuestions?
+    @Query("SELECT * FROM exam_attempts WHERE id = :id AND category = :category")
+    suspend fun attempt(id: String, category: LicenseCategory): ExamAttemptWithQuestions?
 
     @Transaction
-    @Query("SELECT * FROM exam_attempts WHERE completedAtEpochMs IS NOT NULL ORDER BY completedAtEpochMs DESC, id DESC")
-    fun observeResults(): Flow<List<ExamAttemptWithQuestions>>
+    @Query("SELECT * FROM exam_attempts WHERE category = :category AND completedAtEpochMs IS NOT NULL ORDER BY completedAtEpochMs DESC, id DESC")
+    fun observeResults(category: LicenseCategory): Flow<List<ExamAttemptWithQuestions>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAttempt(attempt: ExamAttemptEntity): Long

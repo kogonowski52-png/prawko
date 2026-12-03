@@ -33,6 +33,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.prawko.app.R
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.domain.exam.ExamHistoryItem
 import pl.prawko.app.domain.exam.ExamMode
@@ -72,6 +73,8 @@ internal fun DashboardDestination(
     onPlan: () -> Unit,
     onReadiness: () -> Unit,
     availability: QuestionAvailability,
+    category: LicenseCategory,
+    onCategories: (() -> Unit)?,
     onExam: (ExamMode) -> Unit,
     onStudy: (resume: Boolean) -> Unit,
     onCollection: (StudyCollection) -> Unit,
@@ -97,6 +100,8 @@ internal fun DashboardDestination(
         onToday = onToday,
         onPlan = onPlan,
         onReadiness = onReadiness,
+        category = category,
+        onCategories = onCategories,
     )
 }
 
@@ -119,6 +124,8 @@ internal fun DashboardScreen(
     onToday: () -> Unit = {},
     onPlan: () -> Unit = {},
     onReadiness: () -> Unit = {},
+    category: LicenseCategory = LicenseCategory.B,
+    onCategories: (() -> Unit)? = null,
 ) {
     val totals = (progress as? ProgressLoad.Ready)?.data
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -129,7 +136,7 @@ internal fun DashboardScreen(
             contentPadding = PaddingValues(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(17.dp),
         ) {
-            item("brand") { DashboardHeader(onSettings) }
+            item("brand") { DashboardHeader(category, onCategories, onSettings) }
             item("welcome") { ScreenTitle("Cześć!", description = "Wybierz, co chcesz dziś przećwiczyć.") }
             if (wide) {
                 item("overview") {
@@ -159,12 +166,20 @@ internal fun DashboardScreen(
 }
 
 @Composable
-private fun DashboardHeader(onSettings: () -> Unit) {
+private fun DashboardHeader(category: LicenseCategory, onCategories: (() -> Unit)?, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PrawkoMark(Modifier.size(42.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.brand_name), style = MaterialTheme.typography.titleLarge)
-            Text("Kategoria B", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            val label = "Kategoria ${category.name}"
+            if (onCategories == null) {
+                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            } else {
+                TextButton(onClick = onCategories, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                    Text(label, Modifier.padding(end = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    PrawkoIcon(PrawkoSymbol.CHEVRON_RIGHT, Modifier.size(16.dp))
+                }
+            }
         }
         Surface(
             shape = MaterialTheme.shapes.medium,

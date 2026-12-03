@@ -97,11 +97,12 @@ def prepare(directory: Path) -> None:
     if media_type != "text/html" or b"zdajko" not in policy.lower() or b"UZUPELNIJ_" in policy:
         raise ValueError("Polityka prywatności musi być opublikowaną stroną HTML Zdajko z danymi wydawcy.")
     catalog, _ = fetch(settings["PRAWKO_PLAY_CATALOG_URL"], name="Katalog pytań", limit=MAX_BUNDLE_BYTES, allow_query=True)
-    validate_release(catalog, settings["PRAWKO_PLAY_CATALOG_SHA256"])
+    approved = validate_release(catalog, settings["PRAWKO_PLAY_CATALOG_SHA256"])
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "questions.json").open("xb") as output:
         output.write(catalog)
-    print("Sprawdzono pytania kategorii B, spis 60 paczek i publiczną politykę prywatności.")
+    enabled = approved.get("enabledCategories", ["B"])
+    print(f"Sprawdzono katalog, spis 60 paczek B i publiczną politykę prywatności. Dostępne kategorie: {', '.join(enabled)}.")
 
 
 def inspect_manifest(manifest: XML.Element, code: int, version_name: str) -> None:

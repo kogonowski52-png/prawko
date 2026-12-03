@@ -17,10 +17,13 @@ data class UserPreferences(
     val examMode: ExamMode = ExamMode.WORD,
     val studyGoal: StudyGoal = StudyGoal.STANDARD,
     val premiumPlan: PremiumPlanSettings = PremiumPlanSettings(),
+    val category: LicenseCategory = LicenseCategory.B,
 )
 
 interface PreferencesRepository {
     val preferences: Flow<UserPreferences>
+
+    suspend fun setCategory(category: LicenseCategory)
 
     suspend fun completeOnboarding()
 

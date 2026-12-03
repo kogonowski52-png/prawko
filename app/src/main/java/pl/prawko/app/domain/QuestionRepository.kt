@@ -8,10 +8,10 @@ enum class QuestionAvailability {
 }
 
 interface QuestionRepository {
-    /** The active verified category B version, available as the exam's dataset identifier. */
+    /** The active verified category-specific version, available as the exam's dataset identifier. */
     val activeDatasetVersion: Flow<String?>
 
-    /** Reports whether the active dataset contains verified official category B questions. */
+    /** Reports whether the active dataset contains verified official questions. */
     val availability: Flow<QuestionAvailability>
 
     fun observeQuestions(datasetVersion: String): Flow<List<Question>>

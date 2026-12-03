@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import pl.prawko.app.R
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.ContentCard
 import pl.prawko.app.ui.components.IconTile
@@ -62,6 +63,8 @@ internal fun SettingsScreen(
     onPrivacyPolicy: (() -> Unit)? = null,
     onPremium: (() -> Unit)? = null,
     premiumActive: Boolean = false,
+    category: LicenseCategory = LicenseCategory.B,
+    onCategories: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 640.dp && LocalDensity.current.fontScale <= 1.3f
@@ -87,14 +90,14 @@ internal fun SettingsScreen(
                         OfflineSettings(offlineMedia, onDownload)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CatalogSettings(questionCount)
+                        CatalogSettings(questionCount, category, onCategories)
                         AboutSettings(appVersion, onTestTools, onPrivacyPolicy)
                     }
                 }
             } else {
                 AppearanceSettings(appearance, onAppearanceChange)
                 OfflineSettings(offlineMedia, onDownload)
-                CatalogSettings(questionCount)
+                CatalogSettings(questionCount, category, onCategories)
                 AboutSettings(appVersion, onTestTools, onPrivacyPolicy)
             }
         }
@@ -143,7 +146,7 @@ private fun OfflineSettings(offlineMedia: OfflineSettingsSummary, onDownload: ()
 }
 
 @Composable
-private fun CatalogSettings(questionCount: Int?) {
+private fun CatalogSettings(questionCount: Int?, category: LicenseCategory, onCategories: (() -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrawkoSectionLabel("Katalog pytań")
         ContentCard {
@@ -152,9 +155,9 @@ private fun CatalogSettings(questionCount: Int?) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         when (questionCount) {
-                            null -> "Kategoria B"
-                            0 -> "Kategoria B · brak pytań"
-                            else -> "Kategoria B · $questionCount pytań"
+                            null -> "Kategoria ${category.name}"
+                            0 -> "Kategoria ${category.name} · brak pytań"
+                            else -> "Kategoria ${category.name} · $questionCount pytań"
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -169,6 +172,7 @@ private fun CatalogSettings(questionCount: Int?) {
                 }
             }
         }
+        if (onCategories != null) TextButton(onClick = onCategories) { Text("Zmień kategorię") }
     }
 }
 

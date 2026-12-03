@@ -28,8 +28,10 @@ import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.MIGRATION_6_7
+import pl.prawko.app.data.local.MIGRATION_7_8
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.installCatalog
+import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.domain.QuestionLanguage
 import pl.prawko.app.domain.QuestionMediaRole
@@ -80,6 +82,38 @@ class RoomQuestionRepositoryTest {
     }
 
     @Test
+    fun approvedExpansionSharesRowsAndPreservesLegacyMediaPaths() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(appContext, PrawkoDatabase::class.java).build()
+        try {
+            // Synthetic rows exercise the same Room path as a verified release; the UI and assets never ship them.
+            val basic = demoCatalog()
+            val shared = basic.questions.single().copy(categories = listOf("B", "A"))
+            val legacy = basic.copy(source = DatasetSource.VERIFIED_OFFICIAL.name, questions = listOf(shared))
+            val onlyA = shared.copy(id = "DEMO-only-A", categories = listOf("A"))
+            val expanded = legacy.copy(category = null, enabledCategories = setOf("B", "A"), questions = listOf(shared, onlyA))
+            val b = RoomQuestionRepository(database.questionDao())
+            val a = RoomQuestionRepository(database.questionDao(), category = LicenseCategory.A)
+            assertTrue(database.installCatalog(legacy, HASH))
+            assertNull(a.activeDatasetVersion.first())
+            assertTrue(database.installCatalog(expanded, "2".repeat(64)))
+            assertEquals(expanded.datasetVersion, a.activeDatasetVersion.first())
+            val answers = a.observeQuestions(expanded.datasetVersion).first()
+            assertEquals(2, answers.size)
+            assertTrue(answers.all { it.category == LicenseCategory.A })
+            assertEquals(shared.id, b.observeQuestions(expanded.datasetVersion).first().single().id)
+            assertEquals(2, database.questionDao().questionCount(expanded.datasetVersion))
+            val media = database.questionDao().media(expanded.datasetVersion).first { it.questionId == shared.id && it.role == QuestionMediaRole.QUESTION }
+            assertEquals(shared.media.first { it.role == "QUESTION" }.assetPath, media.assetPath)
+            val changed = expanded.copy(questions = listOf(shared.copy(points = 2), onlyA))
+            assertTrue(runCatching { database.installCatalog(changed, "6".repeat(64)) }.isFailure)
+            assertEquals("2".repeat(64), database.questionDao().dataset(expanded.datasetVersion)?.payloadSha256)
+            assertEquals(listOf("A", "B"), database.questionDao().observeCategorySummaries(DatasetSource.VERIFIED_OFFICIAL).first().map { it.category }.sorted())
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun failedInsertRollsBackWholeVersion() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(appContext, PrawkoDatabase::class.java).build()
         try {
@@ -102,7 +136,7 @@ class RoomQuestionRepositoryTest {
         try {
             withContext(Dispatchers.IO) { createLegacyDatabase(name) }
             val migrated = Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
             try {
                 val dao = migrated.questionDao()

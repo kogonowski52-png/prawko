@@ -44,7 +44,7 @@ class OnlineQuestionMediaTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun loadsJpegAfterRetryAndPlaysMp4ThroughTheStreamingDataSource() {
+    fun loadsCategoryCJpegAfterRetryAndStreamsMp4UsingTheCacheSharedWithB() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val directory = File(app.cacheDir, "online-fixture-${UUID.randomUUID()}")
@@ -70,8 +70,8 @@ class OnlineQuestionMediaTest {
         val connected = AtomicBoolean(false)
         val repository = LocalMediaRepository(app, store, connected::get)
         val base = Question(
-            "DEMO-retry-jpg", HostedMediaVersion, LicenseCategory.B, "DEMO — materiał testowy", 1,
-            QuestionAnswers.YesNo(true), mediaReferences = listOf(imageRef),
+            "DEMO-retry-jpg", HostedMediaVersion, LicenseCategory.C, "DEMO — materiał testowy", 1,
+            QuestionAnswers.YesNo(true), categories = setOf("B", "C"), mediaReferences = listOf(imageRef),
         )
         var shown by mutableStateOf(base)
         val ready = AtomicBoolean()
@@ -104,7 +104,7 @@ class OnlineQuestionMediaTest {
             connected.set(false)
             compose.runOnIdle {
                 ready.set(false)
-                shown = base
+                shown = base.copy(id = "DEMO-shared-jpg-B", category = LicenseCategory.B)
             }
             compose.waitUntil(30_000, ready::get)
             assertEquals(1, requests.count { it == imageRef.assetPath })

@@ -11,7 +11,8 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 from build_media_packs import ASSET, MAX_FILE_BYTES, MAX_FILES, MAX_PACK_BYTES
-from import_questions import MAX_BUNDLE_BYTES, load_questions
+from import_questions import (CATEGORY_CODE, MAX_BUNDLE_BYTES, MAX_BUNDLE_ROWS, MEDIA_COLUMNS, THEORY_CATEGORIES,
+                              load_questions, valid_text)
 
 
 VERSION = "DEMO-2026-07-B-MEDIA-2"
@@ -42,6 +43,8 @@ def unique_fields(pairs):
 
 def read_catalog(data: bytes, *, source: str) -> dict:
     catalog = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
+    if isinstance(catalog, dict) and catalog.get("schemaVersion") == 2:
+        return validate_all_categories(catalog, source)
     if not isinstance(catalog, dict) or set(catalog) != {
         "schemaVersion", "datasetVersion", "category", "source", "sourceReference", "sourceSha256", "questions",
     }:
@@ -79,6 +82,89 @@ def read_catalog(data: bytes, *, source: str) -> dict:
             playable[question["type"], question["points"]] += 1
     if not mappings or any(playable[quota] < count for quota, count in EXAM_QUOTAS.items()):
         raise ValueError("Brakuje powiązań mediów lub pytań w grupach potrzebnych do uruchomienia egzaminu.")
+    return catalog
+
+
+def exam_buckets(questions: list[dict]) -> Counter:
+    return Counter(
+        (question["type"], question["points"]) for question in questions
+        if all(m["role"] != "QUESTION" or m["assetPath"] for m in question["media"])
+    )
+
+
+def missing_primary(questions: list[dict]) -> set[str]:
+    return {
+        item["originalName"] for question in questions for item in question["media"]
+        if item["role"] == "QUESTION" and item["assetPath"] is None
+    }
+
+
+def require_exam_buckets(category: str, questions: list[dict]) -> None:
+    available = exam_buckets(questions)
+    shortages = [f"{kind}/{points} pkt: {available[kind, points]}/{count}"
+                 for (kind, points), count in EXAM_QUOTAS.items() if available[kind, points] < count]
+    if shortages:
+        raise ValueError(f"{category}: niepełne koszyki egzaminu ({', '.join(shortages)}).")
+
+
+def has_text(value, maximum, *, label=False):
+    return isinstance(value, str) and bool(value.strip()) and valid_text(value, maximum, label=label)
+
+
+def validate_all_categories(catalog: dict, source: str) -> dict:
+    if set(catalog) != {"schemaVersion", "datasetVersion", "enabledCategories", "source",
+                        "sourceReference", "sourceSha256", "questions"}:
+        raise ValueError("Niepoprawne pola katalogu wielokategorii.")
+    if catalog["datasetVersion"] != VERSION or catalog["source"] != source or not SHA256.fullmatch(catalog["sourceSha256"]):
+        raise ValueError("Wymagany jest zweryfikowany katalog dla obecnej wersji multimediów.")
+    if not has_text(catalog["sourceReference"], 2048):
+        raise ValueError("Brak poprawnego opisu źródła.")
+    enabled = catalog["enabledCategories"]
+    if not isinstance(enabled, list) or set(enabled) - set(THEORY_CATEGORIES) or len(enabled) != len(set(enabled)) or "B" not in enabled:
+        raise ValueError("Niepoprawna lista kategorii dostępnych w wydaniu.")
+    questions = catalog["questions"]
+    if not isinstance(questions, list) or not 1 <= len(questions) <= MAX_BUNDLE_ROWS:
+        raise ValueError("Niepoprawna liczba pytań w katalogu.")
+    groups = {category: [] for category in THEORY_CATEGORIES}
+    ids = set()
+    for question in questions:
+        identifier = question["id"]
+        prompt = question["prompt"]
+        if (not has_text(identifier, 128) or identifier != identifier.strip() or identifier in ids or TEST_LABEL.match(identifier)
+                or not has_text(prompt, 8192) or TEST_LABEL.match(prompt)):
+            raise ValueError("Katalog zawiera powtórzone, testowe lub niepoprawne pytanie.")
+        ids.add(identifier)
+        categories = question["categories"]
+        if (not isinstance(categories, list) or len(categories) != len(set(categories)) or
+                not all(isinstance(code, str) and len(code) <= 16 and CATEGORY_CODE.fullmatch(code) for code in categories)):
+            raise ValueError(f"{identifier}: błędna lista kategorii.")
+        matched = groups.keys() & set(categories)
+        if not matched:
+            raise ValueError(f"{identifier}: brak obsługiwanej kategorii.")
+        for category in matched:
+            groups[category].append(question)
+        kind, points = question["type"], question["points"]
+        if type(points) is not int or (kind, points) not in EXAM_QUOTAS:
+            raise ValueError(f"{identifier}: błędny typ lub punktacja pytania.")
+        choices = [question[key] for key in ("optionA", "optionB", "optionC")]
+        correct = question["correctAnswer"]
+        if ((kind == "BASIC" and (correct not in ("YES", "NO") or any(value is not None for value in choices)))
+                or (kind == "SPECIALIST" and (correct not in ("A", "B", "C") or any(not has_text(value, 8192) for value in choices)))):
+            raise ValueError(f"{identifier}: niepoprawne odpowiedzi.")
+        roles = set()
+        for medium in question["media"]:
+            path, role = medium["assetPath"], medium["role"]
+            if role in roles or role not in dict(MEDIA_COLUMNS).values() or not has_text(medium["originalName"], 1024):
+                raise ValueError(f"{identifier}: niepoprawne powiązanie multimediów.")
+            roles.add(role)
+            if path is not None and (not isinstance(path, str) or not ASSET.fullmatch(path)):
+                raise ValueError(f"{identifier}: niedozwolona ścieżka multimediów.")
+    if len(groups["B"]) != QUESTION_COUNT or not all(groups.values()):
+        raise ValueError("Katalog musi zachować 2128 pytań B i zawierać pozostałe kategorie teoretyczne.")
+    for category in enabled:
+        if category != "B" and missing_primary(groups[category]):
+            raise ValueError(f"{category}: brakuje wymaganych głównych materiałów.")
+        require_exam_buckets(category, groups[category])
     return catalog
 
 
@@ -174,6 +260,8 @@ def prepare(workbook: Path, source: Path, media_index: Path, destination: Path, 
     if source_label not in ("DEMO", "VERIFIED_OFFICIAL"):
         raise ValueError("Wskaż questions.json przygotowany przez importer Prawko.")
     catalog = read_catalog(data, source=source_label)
+    if catalog["schemaVersion"] != 1:
+        raise ValueError("Katalog wszystkich kategorii przygotuj poleceniem tools/prepare_all_categories.py.")
     match_workbook(catalog, workbook)
     index = read_bounded(media_index, INDEX_LIMIT)
     entries = index_entries(index)
@@ -213,8 +301,9 @@ def main(argv=None):
         if args.command == "prepare":
             prepare(args.xlsx, args.questions, args.sums, args.output_dir, check_packs=args.verify_local_packs)
         else:
-            validate_release(read_bounded(args.questions, MAX_BUNDLE_BYTES), args.sha256)
-            print(f"Zatwierdzony katalog: {QUESTION_COUNT} pytań kategorii B.")
+            catalog = validate_release(read_bounded(args.questions, MAX_BUNDLE_BYTES), args.sha256)
+            enabled = catalog.get("enabledCategories", ["B"])
+            print(f"Zatwierdzony katalog: {len(catalog['questions'])} odrębnych pytań. Dostępne kategorie: {', '.join(enabled)}.")
     except (OSError, ValueError, TypeError, KeyError, BadZipFile) as error:
         print(f"Nie można przygotować katalogu Play. {error}", file=sys.stderr)
         return 2

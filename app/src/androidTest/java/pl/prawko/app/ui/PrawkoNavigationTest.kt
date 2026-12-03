@@ -1,5 +1,6 @@
 package pl.prawko.app.ui
 
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -38,6 +39,7 @@ import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.data.premium.PremiumServices
+import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.premium.BillingRepository
 import pl.prawko.app.domain.premium.BillingStatus
 import pl.prawko.app.domain.premium.PlayCode
@@ -74,6 +76,26 @@ class PrawkoNavigationTest {
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(databaseRule).around(compose)
+
+    @Test
+    fun selectingAnAvailableCategoryChangesDashboardAndUnavailableCategoryIsDisabled() {
+        showApp(UserPreferences(onboardingCompleted = true), demo = true, categorySelector = true)
+        compose.onNodeWithText("Kategoria B").performClick()
+        awaitText("Kategorie prawa jazdy").assertIsDisplayed()
+        val list = compose.onNodeWithTag("driving-categories")
+        list.performScrollToNode(hasText("Kategoria B"))
+        compose.onNodeWithText("Kategoria B").assertIsSelected()
+        list.performScrollToNode(hasText("Kategoria C"))
+        compose.onNodeWithText("Kategoria C").assertIsNotEnabled()
+        list.performScrollToNode(hasText("Kategoria A"))
+        compose.onNodeWithText("Kategoria A").performClick()
+        compose.onNodeWithText("Start").assertIsSelected()
+        compose.onNodeWithText("Kategoria A").performClick()
+        list.performScrollToNode(hasText("Kategoria B"))
+        compose.onNodeWithText("Kategoria B").performClick()
+        compose.onNodeWithText("Start").assertIsSelected()
+        compose.onNodeWithText("Kategoria B").assertIsDisplayed()
+    }
 
     @Test
     fun completingOnboardingOpensDashboardAndExamExplainsMissingQuestions() {
@@ -290,6 +312,7 @@ class PrawkoNavigationTest {
         demo: Boolean = false,
         reviewQuestionLimit: Int? = null,
         premium: PremiumServices? = null,
+        categorySelector: Boolean = false,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -311,30 +334,36 @@ class PrawkoNavigationTest {
             isDemo = demo,
             installMediaPack = { _, _, _ -> error("No pack is selected in this test") },
             premium = premium,
+            categorySummaries = if (categorySelector) {
+                { flowOf(listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0))) }
+            } else null,
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {
             PrawkoTheme {
-                PrawkoApp(
-                    state = PrawkoUiState(
-                        preferences = preferences.value,
-                        questionAvailability = availability,
-                        datasetVersion = version,
-                    ),
-                    features = features,
-                    onCompleteOnboarding = {
-                        preferences.value = preferences.value.copy(onboardingCompleted = true)
-                    },
-                    onAppearanceChange = {
-                        preferences.value = preferences.value.copy(appearance = it)
-                    },
-                    onExamModeChange = {
-                        preferences.value = preferences.value.copy(examMode = it)
-                    },
-                    onErrorShown = {},
-                    onStudyGoalChange = { preferences.value = preferences.value.copy(studyGoal = it) },
-                    onPremiumPlanChange = { preferences.value = preferences.value.copy(premiumPlan = it) },
-                )
+                key(preferences.value.category) {
+                    PrawkoApp(
+                        state = PrawkoUiState(
+                            preferences = preferences.value,
+                            questionAvailability = availability,
+                            datasetVersion = version,
+                        ),
+                        features = features,
+                        onCompleteOnboarding = {
+                            preferences.value = preferences.value.copy(onboardingCompleted = true)
+                        },
+                        onAppearanceChange = {
+                            preferences.value = preferences.value.copy(appearance = it)
+                        },
+                        onExamModeChange = {
+                            preferences.value = preferences.value.copy(examMode = it)
+                        },
+                        onErrorShown = {},
+                        onStudyGoalChange = { preferences.value = preferences.value.copy(studyGoal = it) },
+                        onPremiumPlanChange = { preferences.value = preferences.value.copy(premiumPlan = it) },
+                        onCategoryChange = { preferences.value = preferences.value.copy(category = it) },
+                    )
+                }
             }
         }
         return version
