@@ -95,6 +95,7 @@ internal fun StudyScreen(
     onCollectionHandled: () -> Unit = {},
     resumeStudy: Boolean = false,
     onPlan: (() -> Unit)? = null,
+    onTraining: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
@@ -120,7 +121,7 @@ internal fun StudyScreen(
             )
             StudyContent(
                 model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
-                requestedCollection, onCollectionHandled, resumeStudy, onPlan,
+                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining,
             )
         }
     }
@@ -139,6 +140,7 @@ private fun StudyContent(
     onCollectionHandled: () -> Unit,
     resumeStudy: Boolean,
     onPlan: (() -> Unit)?,
+    onTraining: (() -> Unit)?,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
@@ -263,6 +265,7 @@ private fun StudyContent(
             onStats = onStats,
             modifier = modifier,
             onPlan = onPlan,
+            onTraining = onTraining,
         )
     }
 }
@@ -293,6 +296,7 @@ private fun StudySetup(
     onStats: () -> Unit,
     modifier: Modifier,
     onPlan: (() -> Unit)? = null,
+    onTraining: (() -> Unit)? = null,
 ) {
     val filters = state.filters
     val counts = remember(pool, state.progress) {
@@ -364,6 +368,9 @@ private fun StudySetup(
                             }
                         }
                     }
+                }
+                if (onTraining != null) {
+                    ActionTile("Trening PRO", PrawkoSymbol.LAYERS, onTraining, Modifier.fillMaxWidth(), "Własne zestawy · Premium")
                 }
                 ContentCard {
                     StudyFiltersGroup(

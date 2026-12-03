@@ -16,10 +16,11 @@ import androidx.room.RoomDatabase
         StudyReviewProgressEntity::class,
         StudyReviewSessionEntity::class,
         StudyReviewQuestionEntity::class,
+        TrainingPresetEntity::class,
         ExamAttemptEntity::class,
         ExamAttemptQuestionEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 internal abstract class PrawkoDatabase : RoomDatabase() {

@@ -73,6 +73,7 @@ internal fun pickReviews(
     day: Long,
     limit: Int,
     excluded: Set<String> = emptySet(),
+    newPercent: Int? = null,
 ): List<ReviewCandidate> {
     val newQuestions = QuestionType.entries.associateWith { ArrayDeque<Question>() }
     val due = ArrayList<ReviewCandidate>()
@@ -80,12 +81,8 @@ internal fun pickReviews(
         if (question.id in excluded) continue
         val work = progress[question.id] ?: NewReview
         when (work.status(day)) {
-            ReviewStatus.NEW -> newQuestions.getValue(question.type).addLast(question)
-            ReviewStatus.DUE -> due += ReviewCandidate(question, when {
-                work.streak == 0 && work.errors > 1 -> ReviewKind.REPEATED_MISTAKES
-                work.streak == 0 -> ReviewKind.MISTAKE
-                else -> ReviewKind.CONSOLIDATION
-            })
+            ReviewStatus.NEW -> if (newPercent != 0) newQuestions.getValue(question.type).addLast(question)
+            ReviewStatus.DUE -> if (newPercent != 100) due += ReviewCandidate(question, reviewKind(work))
             ReviewStatus.LEARNING, ReviewStatus.MASTERED -> Unit
         }
     }
@@ -101,7 +98,9 @@ internal fun pickReviews(
     var newType = if (Math.floorMod(day, 2L) == 0L) QuestionType.BASIC else QuestionType.SPECIALIST
     return buildList {
         repeat(limit) {
-            if (size % 3 != 2) {
+            val preferNew = if (newPercent == null) it % 3 == 2
+            else (it + 1) * newPercent / 100 > it * newPercent / 100
+            if (!preferNew) {
                 val review = reviews.removeFirstOrNull()
                 if (review != null) {
                     add(review)
@@ -142,7 +141,11 @@ internal data class ReviewSessionQuestion(
     val correct: Boolean?,
 )
 
-internal data class ReviewSession(val summary: ReviewSessionSummary, val current: ReviewSessionQuestion?)
+internal data class ReviewSession(
+    val summary: ReviewSessionSummary,
+    val current: ReviewSessionQuestion?,
+    val requiresPremium: Boolean,
+)
 
 internal data class StudyPlanRecords(val start: Long, val today: Long, val sessions: List<ReviewSessionSummary>)
 
@@ -151,7 +154,13 @@ internal interface StudyReviewRepository {
     fun observePlan(datasetVersion: String, today: Long): Flow<StudyPlanRecords>
     fun observeSession(datasetVersion: String, sessionId: String): Flow<ReviewSession?>
     fun observeFavorite(datasetVersion: String, questionId: String): Flow<Boolean>
-    suspend fun openToday(questions: List<Question>, goal: StudyGoal): String?
+    suspend fun openToday(questions: List<Question>, options: ReviewPlanOptions): String?
+    suspend fun openTraining(questions: List<Question>, options: TrainingOptions): String?
+    suspend fun openErrors(questions: List<Question>, count: Int): String?
+    fun observeTrainingPresets(datasetVersion: String): Flow<List<TrainingPreset>>
+    suspend fun savePreset(datasetVersion: String, preset: TrainingPreset)
+    suspend fun deletePreset(datasetVersion: String, name: String)
+    suspend fun analytics(questions: List<Question>): PremiumAnalytics
     suspend fun select(sessionId: String, position: Int, question: Question, choice: AnswerChoice)
     suspend fun check(sessionId: String, position: Int, question: Question)
     suspend fun advance(sessionId: String, position: Int)

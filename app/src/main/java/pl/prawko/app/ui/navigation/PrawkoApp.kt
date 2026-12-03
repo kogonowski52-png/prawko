@@ -49,6 +49,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -64,6 +65,11 @@ import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.StudyProgressRepository
+import pl.prawko.app.data.premium.PremiumServices
+import pl.prawko.app.domain.premium.PremiumState
+import pl.prawko.app.domain.premium.BillingStatus
+import pl.prawko.app.domain.study.PremiumPlanSettings
+import pl.prawko.app.domain.study.ReviewPlanOptions
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.StudyReviewRepository
 import pl.prawko.app.domain.exam.ExamRepository
@@ -81,6 +87,12 @@ import pl.prawko.app.ui.learning.ReviewSessionScreen
 import pl.prawko.app.ui.learning.ReviewSessionViewModel
 import pl.prawko.app.ui.learning.StudyPlanScreen
 import pl.prawko.app.ui.learning.StudyPlanViewModel
+import pl.prawko.app.ui.premium.PremiumAnalyticsScreen
+import pl.prawko.app.ui.premium.PremiumDestination
+import pl.prawko.app.ui.premium.PremiumPlanScreen
+import pl.prawko.app.ui.premium.PremiumLocked
+import pl.prawko.app.ui.premium.PremiumViewModel
+import pl.prawko.app.ui.premium.TrainingScreen
 import pl.prawko.app.ui.progress.ProgressLoad
 import pl.prawko.app.ui.progress.ProgressScreen
 import pl.prawko.app.ui.progress.ProgressViewModel
@@ -101,8 +113,13 @@ internal class PrawkoFeatures(
     val catalogPreviewSettings: (@Composable () -> Unit)? = null,
     val mediaFolderImport: MediaFolderImport? = null,
     val mediaDownloader: MediaDownloader? = null,
+    val premium: PremiumServices? = null,
 )
 
+private const val PremiumOfferRoute = "premium"
+private const val PremiumTrainingRoute = "premium/training"
+private const val PremiumStatisticsRoute = "premium/statistics"
+private const val PremiumPlanRoute = "premium/plan"
 private const val PlanRoute = "study/plan"
 private const val ReadinessRoute = "progress/readiness"
 private const val SmartSessionRoute = "study/session/{sessionId}"
@@ -136,6 +153,7 @@ internal fun PrawkoApp(
     modifier: Modifier = Modifier,
     onExamModeChange: (ExamMode) -> Unit = {},
     onStudyGoalChange: (StudyGoal) -> Unit = {},
+    onPremiumPlanChange: (PremiumPlanSettings) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val navController = rememberNavController()
@@ -154,20 +172,33 @@ internal fun PrawkoApp(
             }
         },
     )
+    val premium = features.premium
+    val defaultBilling = remember { kotlinx.coroutines.flow.MutableStateFlow(PremiumState(status = BillingStatus.DISABLED)) }
+    val billing by (premium?.billing?.state ?: defaultBilling).collectAsStateWithLifecycle()
+    if (premium != null) {
+        LifecycleResumeEffect(premium) {
+            premium.billing.refresh()
+            onPauseOrDispose {}
+        }
+    }
+    val activePremium = billing.entitlement != null
+    val customPlan = preferences?.premiumPlan ?: PremiumPlanSettings()
     val studyGoal = preferences?.studyGoal ?: StudyGoal.STANDARD
+    val planOptions = if (activePremium && customPlan.enabled) ReviewPlanOptions(customPlan.count, customPlan.newPercent)
+    else ReviewPlanOptions(studyGoal.questionCount)
     val planModel: StudyPlanViewModel = viewModel(
         key = "study-plan:${state.datasetVersion.orEmpty()}",
         factory = remember(features, state.datasetVersion, progressModel) {
             viewModelFactory {
                 initializer {
                     StudyPlanViewModel(
-                        state.datasetVersion, features.questionRepository, features.studyReviewRepository, progressModel, studyGoal,
+                        state.datasetVersion, features.questionRepository, features.studyReviewRepository, progressModel, planOptions,
                     )
                 }
             }
         },
     )
-    LaunchedEffect(planModel, studyGoal) { planModel.setGoal(studyGoal) }
+    LaunchedEffect(planModel, planOptions) { planModel.setGoal(planOptions) }
     val screenScope = rememberCoroutineScope()
     var openingStudy by remember(planModel) { mutableStateOf(false) }
     val openPlan: () -> Unit = { navController.navigate(PlanRoute) { launchSingleTop = true } }
@@ -175,16 +206,21 @@ internal fun PrawkoApp(
     val openSession: (String) -> Unit = { id ->
         navController.navigate("study/session/${Uri.encode(id)}") { launchSingleTop = true }
     }
-    val openToday: () -> Unit = {
+    val openPremium: () -> Unit = { navController.navigate(PremiumOfferRoute) { launchSingleTop = true } }
+    fun openPremiumScreen(route: String) {
+        val destination = if (activePremium) route else PremiumOfferRoute
+        navController.navigate(destination) { launchSingleTop = true }
+    }
+    fun startSession(emptyMessage: String, load: suspend () -> String?) {
         if (!openingStudy) {
             openingStudy = true
             val source = navController.currentBackStackEntry?.id
             screenScope.launch {
                 try {
-                    val session = planModel.openToday(studyGoal)
+                    val session = load()
                     if (source == navController.currentBackStackEntry?.id) {
                         if (session != null) openSession(session)
-                        else snackbar.showSnackbar("Nie ma teraz pytań do zaplanowania.")
+                        else snackbar.showSnackbar(emptyMessage)
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -193,6 +229,17 @@ internal fun PrawkoApp(
                 } finally {
                     openingStudy = false
                 }
+            }
+        }
+    }
+    val openToday = {
+        startSession("Nie ma teraz pytań do zaplanowania.") { planModel.openToday(planOptions) }
+    }
+    val openErrors = {
+        if (activePremium) {
+            startSession("Brak błędnych odpowiedzi do powtórki.") {
+                val questions = (planModel.catalog.value as? ProgressLoad.Ready)?.data.orEmpty()
+                features.studyReviewRepository.openErrors(questions, planOptions.count)
             }
         }
     }
@@ -288,6 +335,8 @@ internal fun PrawkoApp(
                             if (features.catalogPreviewSettings != null) " · TEST" else "",
                         privacyUrl = BuildConfig.PLAY_PRIVACY_URL.ifEmpty { null },
                         onDownload = { navController.navigate(MediaDownloadRoute) },
+                        onPremium = openPremium.takeIf { premium != null },
+                        premiumActive = activePremium,
                         onTestTools = features.catalogPreviewSettings?.let { { navController.navigate(TestToolsRoute) } },
                     )
                 }
@@ -301,6 +350,7 @@ internal fun PrawkoApp(
                         onStudy = { navController.selectTab(AppTab.STUDY) },
                         insights = (readiness as? ProgressLoad.Ready)?.data?.insights,
                         onReadiness = openReadiness,
+                        onPremiumStats = if (premium == null) null else { { openPremiumScreen(PremiumStatisticsRoute) } },
                     )
                 }
                 composable(HistoryRoute) {
@@ -324,6 +374,7 @@ internal fun PrawkoApp(
                         resumeStudy = requested == ResumeStudy,
                         onCollectionHandled = { entry.savedStateHandle.set<String?>(StudyCollectionRequest, null) },
                         onPlan = openPlan,
+                        onTraining = if (premium == null) null else { { openPremiumScreen(PremiumTrainingRoute) } },
                     )
                 }
                 composable(
@@ -350,6 +401,8 @@ internal fun PrawkoApp(
                         onBack = { navController.popBackStack() },
                         onRetry = planModel::reload,
                         opening = openingStudy,
+                        customGoal = planOptions.count.takeIf { planOptions.newPercent != null },
+                        onPersonalize = if (premium == null) null else { { openPremiumScreen(PremiumPlanRoute) } },
                     )
                 }
                 composable(ReadinessRoute) {
@@ -379,11 +432,51 @@ internal fun PrawkoApp(
                         media = features.mediaRepository,
                         onBack = { navController.popBackStack() },
                         onReloadCatalog = planModel::reload,
+                        premiumActive = activePremium,
+                        onPremium = openPremium,
                         onPlan = {
                             navController.popBackStack()
                             if (navController.currentDestination?.route != PlanRoute) openPlan()
                         },
                     )
+                }
+                if (premium != null) {
+                    composable(PremiumOfferRoute) {
+                        val model: PremiumViewModel = viewModel(factory = remember(premium) {
+                            viewModelFactory { initializer { PremiumViewModel(premium) } }
+                        })
+                        PremiumDestination(model, BuildConfig.PLAY_PRIVACY_URL) { navController.popBackStack() }
+                    }
+                    composable(PremiumTrainingRoute) {
+                        if (activePremium) {
+                            val catalog by planModel.catalog.collectAsStateWithLifecycle()
+                            TrainingScreen(catalog, features.studyReviewRepository, openSession, planModel::reload) {
+                                navController.popBackStack()
+                            }
+                        } else PremiumLocked("Trening PRO", openPremium) { navController.popBackStack() }
+                    }
+                    composable(PremiumStatisticsRoute) {
+                        if (activePremium) {
+                            val history by progressModel.history.collectAsStateWithLifecycle()
+                            val catalog by planModel.catalog.collectAsStateWithLifecycle()
+                            PremiumAnalyticsScreen(
+                                catalog, history, features.studyReviewRepository,
+                                onBack = { navController.popBackStack() }, onReload = planModel::reload,
+                                onPlan = openPlan, onErrors = openErrors, errorSessionOpening = openingStudy,
+                            )
+                        } else PremiumLocked("Statystyki Premium", openPremium) { navController.popBackStack() }
+                    }
+                    composable(PremiumPlanRoute) {
+                        if (activePremium) {
+                            // The catalog subscription is also used when starting a session from this screen directly.
+                            val catalog by planModel.catalog.collectAsStateWithLifecycle()
+                            PremiumPlanScreen(
+                                customPlan, onPremiumPlanChange, openErrors, openingStudy,
+                                onBack = { navController.popBackStack() },
+                                errorsAvailable = (catalog as? ProgressLoad.Ready)?.data?.isNotEmpty() == true,
+                            )
+                        } else PremiumLocked("Własny plan nauki", openPremium) { navController.popBackStack() }
+                    }
                 }
                 composable(AppTab.EXAM.route) { entry ->
                     val requested by entry.savedStateHandle.getStateFlow<String?>(ExamModeRequest, null).collectAsStateWithLifecycle()

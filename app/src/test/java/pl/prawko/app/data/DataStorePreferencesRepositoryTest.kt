@@ -15,6 +15,7 @@ import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.PremiumPlanSettings
 
 class DataStorePreferencesRepositoryTest {
     @get:Rule
@@ -36,6 +37,7 @@ class DataStorePreferencesRepositoryTest {
             repository.setAppearance(Appearance.DARK)
             repository.setExamMode(ExamMode.QUICK)
             repository.setStudyGoal(StudyGoal.INTENSIVE)
+            repository.setPremiumPlan(PremiumPlanSettings(true, 36, 75))
         } finally {
             firstStoreJob.cancelAndJoin()
         }
@@ -46,7 +48,9 @@ class DataStorePreferencesRepositoryTest {
         )
         val reopenedRepository = DataStorePreferencesRepository(reopenedStore)
         assertEquals(
-            UserPreferences(onboardingCompleted = true, appearance = Appearance.DARK, examMode = ExamMode.QUICK, studyGoal = StudyGoal.INTENSIVE),
+            UserPreferences(onboardingCompleted = true, appearance = Appearance.DARK, examMode = ExamMode.QUICK, studyGoal = StudyGoal.INTENSIVE,
+                premiumPlan = PremiumPlanSettings(true, 36, 75),
+            ),
             reopenedRepository.preferences.first(),
         )
     }

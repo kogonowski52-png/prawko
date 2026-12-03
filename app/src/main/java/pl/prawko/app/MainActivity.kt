@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
                     catalogPreviewSettings = container.catalogPreview?.settings,
                     mediaFolderImport = if (container.catalogPreview != null) container.mediaFolderImport else null,
                     mediaDownloader = container.mediaDownloader,
+                    premium = container.premium,
                 )
             }
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
                         onAppearanceChange = viewModel::setAppearance,
                         onExamModeChange = viewModel::setExamMode,
                         onStudyGoalChange = viewModel::setStudyGoal,
+                        onPremiumPlanChange = viewModel::setPremiumPlan,
                         onErrorShown = viewModel::clearError,
                     )
                 }

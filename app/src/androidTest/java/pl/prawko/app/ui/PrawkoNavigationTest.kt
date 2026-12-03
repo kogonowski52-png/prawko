@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToLog
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -35,6 +37,12 @@ import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
+import pl.prawko.app.data.premium.PremiumServices
+import pl.prawko.app.domain.premium.BillingRepository
+import pl.prawko.app.domain.premium.BillingStatus
+import pl.prawko.app.domain.premium.PlayCode
+import pl.prawko.app.domain.premium.PremiumEntitlement
+import pl.prawko.app.domain.premium.PremiumState
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.QuestionAvailability
@@ -209,6 +217,42 @@ class PrawkoNavigationTest {
         awaitText("Pytania do powtórki").assertIsDisplayed()
     }
 
+    @Test
+    fun premiumRoutesRefreshAccessAndKeepFreeSettingsAvailable() {
+        val billing = TestBilling()
+        showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = PremiumServices(billing) { PlayCode.ERROR })
+        compose.onNodeWithText("Ustawienia").performClick()
+        awaitText("Zdajko Premium").performScrollTo().performClick()
+        awaitText("Odblokuj Premium").performScrollTo().assertIsNotEnabled()
+        awaitText("Oferta jest obecnie niedostępna w Google Play dla tego konta.").assertIsDisplayed()
+        awaitText("Przywróć zakup").performScrollTo().performClick()
+        awaitText("Premium aktywne").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Odblokuj Premium").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Trening PRO").performScrollTo().performClick()
+        compose.onNodeWithTag("training-pro").assertIsDisplayed()
+        awaitText("Własny zestaw").assertIsDisplayed()
+        compose.runOnIdle { billing.state.value = PremiumState(status = BillingStatus.REVOKED) }
+        awaitText("Ta funkcja jest dostępna z aktywnym Premium.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        awaitText("Wszystkie pytania").performScrollTo().assertIsDisplayed()
+        awaitText("Rozpocznij naukę").assertIsEnabled()
+    }
+
+    private class TestBilling : BillingRepository {
+        override val state = MutableStateFlow(PremiumState(status = BillingStatus.NO_PRODUCT))
+
+        override fun refresh(showOffer: Boolean, restore: Boolean) {
+            if (restore) state.value = PremiumState(
+                entitlement = PremiumEntitlement("TEST", 1, Long.MAX_VALUE),
+                status = BillingStatus.RESTORED,
+            )
+        }
+
+        override fun buy(launch: () -> PlayCode) = error("Instrumentation uses a test billing repository")
+    }
+
     private fun awaitText(text: String, substring: Boolean = false): SemanticsNodeInteraction {
         try {
             compose.waitUntil(timeoutMillis = 45_000) {
@@ -245,6 +289,7 @@ class PrawkoNavigationTest {
         initialPreferences: UserPreferences,
         demo: Boolean = false,
         reviewQuestionLimit: Int? = null,
+        premium: PremiumServices? = null,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -265,6 +310,7 @@ class PrawkoNavigationTest {
             mediaRepository = LocalMediaRepository(ApplicationProvider.getApplicationContext()),
             isDemo = demo,
             installMediaPack = { _, _, _ -> error("No pack is selected in this test") },
+            premium = premium,
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {
@@ -287,6 +333,7 @@ class PrawkoNavigationTest {
                     },
                     onErrorShown = {},
                     onStudyGoalChange = { preferences.value = preferences.value.copy(studyGoal = it) },
+                    onPremiumPlanChange = { preferences.value = preferences.value.copy(premiumPlan = it) },
                 )
             }
         }

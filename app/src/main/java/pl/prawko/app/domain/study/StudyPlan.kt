@@ -70,7 +70,7 @@ internal fun makeStudyPlan(
     progress: Map<String, ReviewProgress>,
     records: StudyPlanRecords,
     insights: ReviewInsights,
-    goal: StudyGoal,
+    options: ReviewPlanOptions,
 ): StudyPlan {
     val sessions = records.sessions.associateBy { it.day }
     val projected = HashSet<String>()
@@ -80,7 +80,7 @@ internal fun makeStudyPlan(
             session != null -> PlannedDay(day, session.total, session.pendingReviews, session)
             day < records.today -> PlannedDay(day, 0, 0)
             else -> {
-                val candidates = pickReviews(questions, progress, day, goal.questionCount, projected)
+                val candidates = pickReviews(questions, progress, day, options.count, projected, options.newPercent)
                 candidates.forEach { projected += it.question.id }
                 PlannedDay(day, candidates.size, candidates.count { it.kind != ReviewKind.NEW })
             }

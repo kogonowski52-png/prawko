@@ -27,7 +27,8 @@ BUNDLE_ASSETS = {CATALOG_ASSET, "base/assets/licenses/dm_sans_ofl.txt"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 VERSION_NAME = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}")
 REQUIRED_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
-ALLOWED_PERMISSIONS = REQUIRED_PERMISSIONS | {f"{APP_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+BILLING_PERMISSION = "com.android.vending.BILLING"
+ALLOWED_PERMISSIONS = REQUIRED_PERMISSIONS | {BILLING_PERMISSION, f"{APP_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -117,8 +118,15 @@ def inspect_manifest(manifest: XML.Element, code: int, version_name: str) -> Non
             or application.get(ANDROID + "usesCleartextTraffic") != "false"):
         raise ValueError("Oczekiwano wydania Zdajko z wyłączonym debugowaniem i ruchem HTTP.")
     permissions = {entry.get(ANDROID + "name") for entry in manifest if entry.tag.startswith("uses-permission")}
-    if not REQUIRED_PERMISSIONS <= permissions <= ALLOWED_PERMISSIONS:
-        raise ValueError("Wydanie używa innego zestawu uprawnień niż aplikacja offline z pobieraniem HTTPS.")
+    needs_billing = tuple(map(int, version_name.split("."))) >= (1, 3, 0)
+    required = REQUIRED_PERMISSIONS | ({BILLING_PERMISSION} if needs_billing else set())
+    if not required <= permissions <= ALLOWED_PERMISSIONS:
+        raise ValueError("Wydanie ma nieprawidłowy zestaw uprawnień Androida.")
+    if needs_billing:
+        library = next((entry for entry in application.findall("meta-data")
+                        if entry.get(ANDROID + "name") == "com.google.android.play.billingclient.version"), None)
+        if library is None or library.get(ANDROID + "value") != "9.1.0":
+            raise ValueError("Wydanie wymaga Google Play Billing Library 9.1.0.")
 
 
 def inspect_bundle(bundle: Path, bundletool: Path, sha: str, code: int, version_name: str) -> None:

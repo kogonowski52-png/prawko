@@ -78,3 +78,23 @@ private fun backfillReviewProgress(db: SupportSQLiteDatabase) {
         saveQuestion()
     }
 }
+
+
+internal val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE study_review_sessions ADD COLUMN dailySlot INTEGER")
+        db.execSQL("UPDATE study_review_sessions SET dailySlot = day")
+        db.execSQL("DROP INDEX index_study_review_sessions_datasetVersion_day")
+        db.execSQL("CREATE INDEX index_study_review_sessions_datasetVersion_day ON study_review_sessions(datasetVersion, day)")
+        db.execSQL("CREATE UNIQUE INDEX index_study_review_sessions_datasetVersion_dailySlot ON study_review_sessions(datasetVersion, dailySlot)")
+        db.execSQL(
+            """
+            CREATE TABLE study_training_presets (
+                datasetVersion TEXT NOT NULL, name TEXT NOT NULL, questionCount INTEGER NOT NULL,
+                type TEXT, points INTEGER, status TEXT, randomOrder INTEGER NOT NULL,
+                PRIMARY KEY (datasetVersion, name)
+            )
+            """.trimIndent(),
+        )
+    }
+}

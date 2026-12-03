@@ -27,6 +27,8 @@ internal fun SettingsDestination(
     privacyUrl: String?,
     onDownload: () -> Unit,
     onTestTools: (() -> Unit)?,
+    onPremium: (() -> Unit)? = null,
+    premiumActive: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -52,6 +54,8 @@ internal fun SettingsDestination(
         offlineMedia = overview?.offline ?: OfflineSettingsSummary("Sprawdzam dostępność zdjęć i filmów…"),
         onDownload = onDownload,
         onTestTools = onTestTools,
+        onPremium = onPremium,
+        premiumActive = premiumActive,
         onPrivacyPolicy = privacyUrl?.let { url ->
             {
                 try {

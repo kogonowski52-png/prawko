@@ -72,6 +72,7 @@ internal fun ProgressScreen(
     showHistoryInitially: Boolean = false,
     insights: ReviewInsights? = null,
     onReadiness: (() -> Unit)? = null,
+    onPremiumStats: (() -> Unit)? = null,
 ) {
     val study by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
@@ -164,6 +165,9 @@ internal fun ProgressScreen(
             if (!showHistory && insights != null) item("mastery") { ReviewStatusCounts(insights) }
             if (!showHistory && onReadiness != null) item("readiness") {
                 ActionTile("Gotowość do egzaminu", PrawkoSymbol.TARGET, onReadiness, Modifier.fillMaxWidth(), accent = true)
+            }
+            if (!showHistory && onPremiumStats != null) item("premium") {
+                ActionTile("Statystyki Premium", PrawkoSymbol.PROGRESS, onPremiumStats, Modifier.fillMaxWidth())
             }
         }
     }

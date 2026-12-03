@@ -46,6 +46,7 @@ import pl.prawko.app.domain.study.ReviewStatus
 import pl.prawko.app.domain.study.ReviewTypeTotals
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.StudyPlan
+import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.ContentCard
 import pl.prawko.app.ui.components.IconTile
 import pl.prawko.app.ui.components.ProgressRing
@@ -69,6 +70,8 @@ internal fun StudyPlanScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     opening: Boolean,
+    customGoal: Int? = null,
+    onPersonalize: (() -> Unit)? = null,
 ) {
     val plan = (state as? ProgressLoad.Ready)?.data
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -90,11 +93,17 @@ internal fun StudyPlanScreen(
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             TodayStudyCard(plan, opening, onToday, Modifier.weight(1.2f))
-                            GoalCard(goal, plan.daily.session != null, onGoal, Modifier.weight(1f))
+                            GoalCard(goal, plan.daily.session != null, onGoal, Modifier.weight(1f), customGoal)
                         }
                     } else TodayStudyCard(plan, opening, onToday)
                 }
-                if (!wide) item("goal") { GoalCard(goal, plan.daily.session != null, onGoal) }
+                if (!wide) item("goal") { GoalCard(goal, plan.daily.session != null, onGoal, customGoal = customGoal) }
+                if (onPersonalize != null) item("personalize") {
+                    ActionTile(
+                        "Własny plan nauki", PrawkoSymbol.TARGET, onPersonalize, Modifier.fillMaxWidth(),
+                        "Cel, udział nowych pytań i powtórka błędów · Premium",
+                    )
+                }
                 plan.earlierSession?.let { old ->
                     item("earlier") {
                         ContentCard {
@@ -190,9 +199,20 @@ internal fun TodayStudyCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GoalCard(goal: StudyGoal, active: Boolean, onGoal: (StudyGoal) -> Unit, modifier: Modifier = Modifier) {
+private fun GoalCard(
+    goal: StudyGoal,
+    active: Boolean,
+    onGoal: (StudyGoal) -> Unit,
+    modifier: Modifier = Modifier,
+    customGoal: Int? = null,
+) {
     ContentCard(modifier) {
         PrawkoSectionLabel("Dzienny cel")
+        if (customGoal != null) {
+            Text("Twój cel · ${questionCount(customGoal)}", style = MaterialTheme.typography.titleMedium)
+            if (active) Text("Zmiany obowiązują od następnej dziennej sesji.", style = MaterialTheme.typography.bodyMedium)
+            return@ContentCard
+        }
         Text(if (active) "Nowy cel zacznie obowiązywać od następnej sesji." else "Wybierz liczbę pytań na jedną sesję.", style = MaterialTheme.typography.bodyMedium)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StudyGoal.entries.forEach { option ->

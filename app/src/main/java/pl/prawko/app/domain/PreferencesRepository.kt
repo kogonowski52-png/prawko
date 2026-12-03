@@ -3,6 +3,7 @@ package pl.prawko.app.domain
 import kotlinx.coroutines.flow.Flow
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.PremiumPlanSettings
 
 enum class Appearance {
     SYSTEM,
@@ -15,6 +16,7 @@ data class UserPreferences(
     val appearance: Appearance = Appearance.SYSTEM,
     val examMode: ExamMode = ExamMode.WORD,
     val studyGoal: StudyGoal = StudyGoal.STANDARD,
+    val premiumPlan: PremiumPlanSettings = PremiumPlanSettings(),
 )
 
 interface PreferencesRepository {
@@ -27,4 +29,6 @@ interface PreferencesRepository {
     suspend fun setExamMode(mode: ExamMode)
 
     suspend fun setStudyGoal(goal: StudyGoal)
+
+    suspend fun setPremiumPlan(plan: PremiumPlanSettings)
 }

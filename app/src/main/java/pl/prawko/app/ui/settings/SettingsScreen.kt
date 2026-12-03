@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import pl.prawko.app.R
 import pl.prawko.app.domain.Appearance
+import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.ContentCard
 import pl.prawko.app.ui.components.IconTile
 import pl.prawko.app.ui.components.PrawkoMark
@@ -59,6 +60,8 @@ internal fun SettingsScreen(
     modifier: Modifier = Modifier,
     onTestTools: (() -> Unit)? = null,
     onPrivacyPolicy: (() -> Unit)? = null,
+    onPremium: (() -> Unit)? = null,
+    premiumActive: Boolean = false,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 640.dp && LocalDensity.current.fontScale <= 1.3f
@@ -71,6 +74,12 @@ internal fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             ScreenTitle("Ustawienia")
+            if (onPremium != null) {
+                ActionTile(
+                    "Zdajko Premium", PrawkoSymbol.STAR, onPremium, Modifier.fillMaxWidth(),
+                    if (premiumActive) "Premium aktywne" else "Trening PRO, statystyki i własny plan", accent = true,
+                )
+            }
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {

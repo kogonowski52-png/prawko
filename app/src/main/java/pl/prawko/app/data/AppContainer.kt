@@ -10,12 +10,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import pl.prawko.app.BuildConfig
+import pl.prawko.app.data.premium.createPremiumServices
 import pl.prawko.app.data.importing.installBundledCatalog
 import pl.prawko.app.data.local.MIGRATION_1_2
 import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.MIGRATION_5_6
+import pl.prawko.app.data.local.MIGRATION_6_7
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -30,7 +32,7 @@ class AppContainer(context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database by lazy {
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, "prawko.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
     }
     private val catalogInitialization by lazy {
@@ -38,6 +40,7 @@ class AppContainer(context: Context) {
             installBundledCatalog(appContext.assets, database, BuildConfig.PLAY_CATALOG_SHA256.ifEmpty { null })
         }
     }
+    internal val premium by lazy { createPremiumServices(appContext, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
     internal val catalogPreview: CatalogPreview? by lazy { createCatalogPreview(appContext) { database } }
 
     val questionRepository: QuestionRepository by lazy {

@@ -25,6 +25,7 @@ import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.MIGRATION_3_4
 import pl.prawko.app.data.local.MIGRATION_4_5
 import pl.prawko.app.data.local.MIGRATION_5_6
+import pl.prawko.app.data.local.MIGRATION_6_7
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -45,7 +46,10 @@ import pl.prawko.app.domain.exam.ExamSession
 import pl.prawko.app.domain.study.DayMillis
 import pl.prawko.app.domain.study.ReviewKind
 import pl.prawko.app.domain.study.ReviewStatus
+import pl.prawko.app.domain.study.ReviewPlanOptions
 import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.TrainingOptions
+import pl.prawko.app.domain.study.TrainingPreset
 import pl.prawko.app.domain.study.studyDay
 
 @RunWith(AndroidJUnit4::class)
@@ -272,8 +276,8 @@ class RoomProgressRepositoryTest {
                 assertTrue(RoomExamRepository(database).start(word))
                 val reviews = RoomStudyReviewRepository(database, RoomStudyProgressRepository(database)) { now }
                 val sessions = listOf(
-                    async { reviews.openToday(listOf(question), StudyGoal.LIGHT) },
-                    async { reviews.openToday(listOf(question), StudyGoal.INTENSIVE) },
+                    async { reviews.openToday(listOf(question), ReviewPlanOptions(StudyGoal.LIGHT.questionCount)) },
+                    async { reviews.openToday(listOf(question), ReviewPlanOptions(StudyGoal.INTENSIVE.questionCount)) },
                 ).awaitAll()
                 val original = requireNotNull(sessions.first())
                 assertEquals(original, sessions.last())
@@ -306,13 +310,13 @@ class RoomProgressRepositoryTest {
                 assertEquals(ReviewStatus.DUE, reviews.observeReviews(version).first().getValue(question.id).status(studyDay(now)))
                 reviews.advance(id, saved.summary.position)
                 assertTrue(requireNotNull(reviews.observeSession(version, id).first()).summary.completed)
-                val today = requireNotNull(reviews.openToday(listOf(question), StudyGoal.STANDARD))
+                val today = requireNotNull(reviews.openToday(listOf(question), ReviewPlanOptions(StudyGoal.STANDARD.questionCount)))
                 assertTrue(id != today)
                 assertEquals(ReviewKind.MISTAKE, reviews.observeSession(version, today).first()?.current?.kind)
                 assertEquals(word, RoomExamRepository(database).activeSession.first())
 
                 now = firstMoment
-                assertEquals(id, reviews.openToday(listOf(question), StudyGoal.INTENSIVE))
+                assertEquals(id, reviews.openToday(listOf(question), ReviewPlanOptions(StudyGoal.INTENSIVE.questionCount)))
                 assertNull(reviews.observeSession("DEMO-another-catalog", today).first())
             }
         } finally {
@@ -371,9 +375,68 @@ class RoomProgressRepositoryTest {
         }
     }
 
+    @Test
+    fun migratingFromSixKeepsDailySessionsAndSeparatesProTrainingAndPresets() = runBlocking {
+        val name = "zdajko-migration-v6-${UUID.randomUUID()}.db"
+        val version = "DEMO-from-v2"
+        val moment = 1_800_000_000_000L
+        val day = studyDay(moment)
+        val question = demoQuestion().copy(datasetVersion = version, id = "DEMO-existing")
+        val preset = TrainingPreset("DEMO · Powtórka", TrainingOptions(12, QuestionType.BASIC, 3, ReviewStatus.DUE, false))
+
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 6) { db ->
+                    db.execSQL("INSERT INTO study_review_sessions VALUES ('DEMO-daily', '$version', $day, 1, 0)")
+                    db.execSQL("INSERT INTO study_review_questions VALUES ('DEMO-daily', 0, '${question.id}', 'NEW', 'NO', 0, 1)")
+                    db.execSQL("INSERT INTO study_review_progress VALUES ('$version', '${question.id}', 1, 0, 0, $day, $day)")
+                    db.execSQL(
+                        """INSERT INTO study_answers (attemptId, datasetVersion, questionId, choice, correct, answeredAtEpochMs)
+                           VALUES ('review/DEMO-daily/0', '$version', '${question.id}', 'NO', 0, $moment)""",
+                    )
+                }
+            }
+
+            val practice = openDatabase(name).useDatabase { database ->
+                val repository = RoomStudyReviewRepository(database, RoomStudyProgressRepository(database)) { moment }
+                assertEquals("DEMO-daily", repository.openToday(listOf(question), ReviewPlanOptions(40)))
+                val daily = requireNotNull(repository.observeSession(version, "DEMO-daily").first())
+                assertEquals(AnswerChoice.NO, daily.current?.selection)
+                assertFalse(daily.requiresPremium)
+                assertEquals(1, daily.summary.solved)
+
+                repository.savePreset(version, preset)
+                val id = requireNotNull(repository.openTraining(listOf(question), preset.options))
+                assertTrue(requireNotNull(repository.observeSession(version, id).first()).requiresPremium)
+                repository.select(id, 0, question, AnswerChoice.YES)
+                repository.check(id, 0, question)
+                repository.advance(id, 0)
+                val errors = requireNotNull(repository.openErrors(listOf(question), 10))
+                assertTrue(errors != id)
+                assertTrue(requireNotNull(repository.observeSession(version, errors).first()).requiresPremium)
+                assertEquals("DEMO-daily", repository.observePlan(version, day).first().sessions.single().id)
+                id
+            }
+            openDatabase(name).useDatabase { database ->
+                val repository = RoomStudyReviewRepository(database, RoomStudyProgressRepository(database)) { moment }
+                assertEquals(listOf(preset), repository.observeTrainingPresets(version).first())
+                val data = repository.analytics(listOf(question))
+                assertEquals(setOf("DEMO-daily", practice), data.recentSessions.map { it.id }.toSet())
+                assertEquals(1, data.mistakes.single().errors)
+                val basic = data.accuracy.first { it.type == QuestionType.BASIC }
+                assertEquals(2L, basic.attempts)
+                assertEquals(1L, basic.correct)
+                repository.deletePreset(version, preset.name)
+                assertTrue(repository.observeTrainingPresets(version).first().isEmpty())
+            }
+        } finally {
+            appContext.deleteDatabase(name)
+        }
+    }
+
     private fun openDatabase(name: String) =
         Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
 
     private inline fun <T> PrawkoDatabase.useDatabase(block: (PrawkoDatabase) -> T): T =

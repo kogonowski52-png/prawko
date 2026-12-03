@@ -106,6 +106,26 @@ class PlayReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uprawnień"):
             release.inspect_manifest(manifest, 10001, "1.0.0")
 
+    def test_premium_release_requires_official_billing_permission_and_library(self):
+        manifest = XML.fromstring('''
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                package="pl.prawko.app" android:versionCode="10009" android:versionName="1.3.0">
+                <uses-sdk android:targetSdkVersion="36" />
+                <uses-permission android:name="android.permission.INTERNET" />
+                <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+                <application android:label="Zdajko" android:usesCleartextTraffic="false" />
+            </manifest>''')
+        with self.assertRaisesRegex(ValueError, "uprawnień"):
+            release.inspect_manifest(manifest, 10009, "1.3.0")
+        XML.SubElement(manifest, "uses-permission", {release.ANDROID + "name": release.BILLING_PERMISSION})
+        with self.assertRaisesRegex(ValueError, "Billing Library"):
+            release.inspect_manifest(manifest, 10009, "1.3.0")
+        XML.SubElement(manifest.find("application"), "meta-data", {
+            release.ANDROID + "name": "com.google.android.play.billingclient.version",
+            release.ANDROID + "value": "9.1.0",
+        })
+        release.inspect_manifest(manifest, 10009, "1.3.0")
+
     def test_app_bundle_allows_the_font_license_and_rejects_an_extra_asset(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "fixture.aab"

@@ -11,7 +11,7 @@ Niezależna polskojęzyczna aplikacja na Androida do nauki teorii i rozwiązywan
 - Architektura MVVM, Room (pytania i wyniki), DataStore (preferencje), Media3 (multimedia).
 - Tryb nauki, symulator egzaminu, historia wyników, powtarzanie błędów.
 - Wsparcie działania offline po zaimportowaniu kompletnej, uprawnionej do użycia bazy danych.
-- Planowana monetyzacja: Google AdMob i jednorazowy zakup Premium przez Google Play Billing.
+- Zdajko Premium oferuje trening PRO, statystyki i własny plan nauki. [Konfiguracja Google Play Billing i instrukcja testów](docs/zdajko-premium-google-play.md)
 
 ## Jakość i publikacja
 

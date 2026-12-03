@@ -5,6 +5,9 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import pl.prawko.app.domain.AnswerChoice
+import pl.prawko.app.domain.QuestionType
+import pl.prawko.app.domain.study.ReviewStatus
+import pl.prawko.app.domain.study.TrainingOptions
 import pl.prawko.app.domain.study.ReviewKind
 import pl.prawko.app.domain.study.ReviewProgress
 
@@ -26,7 +29,10 @@ internal fun ReviewProgress.toEntity(datasetVersion: String, questionId: String)
 
 @Entity(
     tableName = "study_review_sessions",
-    indices = [Index(value = ["datasetVersion", "day"], unique = true)],
+    indices = [
+        Index(value = ["datasetVersion", "day"]),
+        Index(value = ["datasetVersion", "dailySlot"], unique = true),
+    ],
 )
 internal data class StudyReviewSessionEntity(
     @PrimaryKey val id: String,
@@ -34,6 +40,7 @@ internal data class StudyReviewSessionEntity(
     val day: Long,
     val questionCount: Int,
     val position: Int = 0,
+    val dailySlot: Long?,
 )
 
 @Entity(
@@ -55,3 +62,17 @@ internal data class StudyReviewQuestionEntity(
     val correct: Boolean? = null,
     val repeatAgain: Boolean = false,
 )
+
+
+@Entity(tableName = "study_training_presets", primaryKeys = ["datasetVersion", "name"])
+internal data class TrainingPresetEntity(
+    val datasetVersion: String,
+    val name: String,
+    val questionCount: Int,
+    val type: QuestionType?,
+    val points: Int?,
+    val status: ReviewStatus?,
+    val randomOrder: Boolean,
+) {
+    fun toOptions() = TrainingOptions(questionCount, type, points, status, randomOrder)
+}

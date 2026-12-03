@@ -15,7 +15,15 @@ import pl.prawko.app.domain.choices
 import pl.prawko.app.domain.correctChoice
 import pl.prawko.app.domain.study.ReviewSession
 import pl.prawko.app.domain.study.StudyPlanRecords
-import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.PremiumAnalytics
+import pl.prawko.app.domain.study.ReviewCandidate
+import pl.prawko.app.domain.study.ReviewPlanOptions
+import pl.prawko.app.domain.study.ReviewProgress
+import pl.prawko.app.domain.study.TrainingOptions
+import pl.prawko.app.domain.study.TrainingPreset
+import pl.prawko.app.domain.study.buildPremiumAnalytics
+import pl.prawko.app.domain.study.errorQueue
+import pl.prawko.app.domain.study.trainingQueue
 import pl.prawko.app.domain.study.StudyReviewRepository
 import pl.prawko.app.domain.study.pickReviews
 import pl.prawko.app.domain.study.studyDay
@@ -45,27 +53,63 @@ internal class RoomStudyReviewRepository(
 
     override fun observeSession(datasetVersion: String, sessionId: String) =
         dao.observeSession(datasetVersion, sessionId).map { row ->
-            row?.let { ReviewSession(it.summary, it.current) }
+            row?.let { ReviewSession(it.summary, it.current, it.requiresPremium) }
         }.distinctUntilChanged()
 
-    override suspend fun openToday(questions: List<Question>, goal: StudyGoal): String? =
-        withContext(Dispatchers.Default) {
-            val version = questions.firstOrNull()?.datasetVersion ?: return@withContext null
-            val distinct = questions.filter { it.datasetVersion == version }.distinctBy(Question::id)
-            val day = studyDay(now())
-            database.withTransaction {
-                dao.sessionForDay(version, day)?.let { return@withTransaction it }
-                val progress = dao.progress(version).associate { it.questionId to it.toProgress() }
-                val queue = pickReviews(distinct, progress, day, goal.questionCount)
-                if (queue.isEmpty()) return@withTransaction null
-                val id = UUID.randomUUID().toString()
-                dao.addSession(StudyReviewSessionEntity(id, version, day, queue.size))
-                dao.addQuestions(queue.mapIndexed { position, candidate ->
-                    StudyReviewQuestionEntity(id, position, candidate.question.id, candidate.kind)
-                })
-                id
-            }
+    override suspend fun openToday(questions: List<Question>, options: ReviewPlanOptions): String? =
+        openSession(questions, daily = true) { questions, progress, day ->
+            pickReviews(questions, progress, day, options.count, newPercent = options.newPercent)
         }
+
+    override suspend fun openTraining(questions: List<Question>, options: TrainingOptions): String? =
+        openSession(questions, daily = false) { questions, progress, day -> trainingQueue(questions, progress, day, options) }
+
+    override suspend fun openErrors(questions: List<Question>, count: Int): String? =
+        openSession(questions, daily = false) { questions, progress, _ -> errorQueue(questions, progress, count) }
+
+    private suspend fun openSession(
+        questions: List<Question>,
+        daily: Boolean,
+        select: (List<Question>, Map<String, ReviewProgress>, Long) -> List<ReviewCandidate>,
+    ): String? = withContext(Dispatchers.Default) {
+        val version = questions.firstOrNull()?.datasetVersion ?: return@withContext null
+        val distinct = questions.filter { it.datasetVersion == version }.distinctBy(Question::id)
+        val day = studyDay(now())
+        database.withTransaction {
+            if (daily) dao.sessionForDay(version, day)?.let { return@withTransaction it }
+            val progress = dao.progress(version).associate { it.questionId to it.toProgress() }
+            val queue = select(distinct, progress, day)
+            if (queue.isEmpty()) return@withTransaction null
+            val id = UUID.randomUUID().toString()
+            dao.addSession(StudyReviewSessionEntity(id, version, day, queue.size, dailySlot = day.takeIf { daily }))
+            dao.addQuestions(queue.mapIndexed { position, candidate ->
+                StudyReviewQuestionEntity(id, position, candidate.question.id, candidate.kind)
+            })
+            id
+        }
+    }
+
+    override fun observeTrainingPresets(datasetVersion: String) = dao.observePresets(datasetVersion).map { presets ->
+        presets.map { TrainingPreset(it.name, it.toOptions()) }
+    }.distinctUntilChanged()
+
+    override suspend fun savePreset(datasetVersion: String, preset: TrainingPreset) {
+        require(preset.name == preset.name.trim() && preset.name.length in 1..36)
+        val options = preset.options
+        dao.savePreset(
+            TrainingPresetEntity(datasetVersion, preset.name, options.count, options.type, options.points, options.status, options.randomOrder),
+        )
+    }
+
+    override suspend fun deletePreset(datasetVersion: String, name: String) = dao.deletePreset(datasetVersion, name)
+
+    override suspend fun analytics(questions: List<Question>): PremiumAnalytics = withContext(Dispatchers.Default) {
+        val version = questions.first().datasetVersion
+        val (progress, answers, sessions) = database.withTransaction {
+            Triple(dao.progress(version), dao.answers(version), dao.recentSessions(version))
+        }
+        buildPremiumAnalytics(questions, progress.associate { it.questionId to it.toProgress() }, answers, sessions, studyDay(now()))
+    }
 
     override suspend fun select(sessionId: String, position: Int, question: Question, choice: AnswerChoice) {
         require(choice in question.answers.choices)

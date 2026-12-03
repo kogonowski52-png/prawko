@@ -42,6 +42,8 @@ internal fun ReviewSessionScreen(
     onBack: () -> Unit,
     onReloadCatalog: () -> Unit,
     onPlan: () -> Unit,
+    premiumActive: Boolean = false,
+    onPremium: () -> Unit = onBack,
 ) {
     val sessionLoad by model.session.collectAsStateWithLifecycle()
     val catalog by model.questions.collectAsStateWithLifecycle()
@@ -63,7 +65,12 @@ internal fun ReviewSessionScreen(
                     onReloadCatalog()
                 })
             }
-            session?.summary?.completed == true -> ReviewSessionComplete(session.summary, onBack, onPlan, content)
+            session?.requiresPremium == true && !premiumActive -> Column(content.padding(20.dp)) {
+                StudyHeader("Trening PRO", onBack)
+                LearningMessage("Ta sesja jest dostępna z aktywnym Premium.")
+                PrawkoPrimaryButton("Zobacz Zdajko Premium", onPremium, Modifier.fillMaxWidth().padding(top = 12.dp))
+            }
+            session?.summary?.completed == true -> ReviewSessionComplete(session.summary, onBack, onPlan, content, session.requiresPremium)
             session != null && current != null && question != null -> key(session.summary.id, current.position) {
                 val checked = current.correct != null
                 StudyQuestion(
@@ -110,6 +117,7 @@ private fun ReviewSessionComplete(
     onBack: () -> Unit,
     onPlan: () -> Unit,
     modifier: Modifier = Modifier,
+    training: Boolean = false,
 ) {
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(20.dp),
@@ -129,7 +137,7 @@ private fun ReviewSessionComplete(
             Text("Do ponownego utrwalenia · ${summary.repeatAgain}", style = MaterialTheme.typography.titleMedium)
             Text("Zapisane odpowiedzi pomogą dobrać pytania na kolejne dni.", style = MaterialTheme.typography.bodyMedium)
         }
-        PrawkoPrimaryButton("Wróć do planu dnia", onPlan, Modifier.fillMaxWidth())
+        PrawkoPrimaryButton(if (training) "Zakończ" else "Wróć do planu dnia", if (training) onBack else onPlan, Modifier.fillMaxWidth())
     }
 }
 

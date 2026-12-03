@@ -22,7 +22,7 @@ import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.study.ExamReadiness
 import pl.prawko.app.domain.study.ReviewInsights
 import pl.prawko.app.domain.study.ReviewProgress
-import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.ReviewPlanOptions
 import pl.prawko.app.domain.study.StudyPlan
 import pl.prawko.app.domain.study.StudyReviewRepository
 import pl.prawko.app.domain.study.examReadiness
@@ -47,7 +47,7 @@ internal class StudyPlanViewModel(
     questions: QuestionRepository,
     private val reviews: StudyReviewRepository,
     private val progress: ProgressViewModel,
-    initialGoal: StudyGoal,
+    initialGoal: ReviewPlanOptions,
 ) : ViewModel() {
     private val retry = MutableStateFlow(0)
     private val goal = MutableStateFlow(initialGoal)
@@ -99,14 +99,14 @@ internal class StudyPlanViewModel(
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, subscription, ProgressLoad.Loading)
 
-    fun setGoal(value: StudyGoal) { goal.value = value }
+    fun setGoal(value: ReviewPlanOptions) { goal.value = value }
 
     fun reload() {
         retry.update { it + 1 }
         progress.reloadHistory()
     }
 
-    suspend fun openToday(target: StudyGoal): String? =
+    suspend fun openToday(target: ReviewPlanOptions): String? =
         reviews.openToday((catalog.value as? ProgressLoad.Ready)?.data.orEmpty(), target)
 }
 

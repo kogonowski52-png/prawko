@@ -10,7 +10,7 @@ on:
       version_name:
         description: Version displayed in Google Play
         type: string
-        default: '1.2.0'
+        default: '1.3.0'
 
 permissions:
   contents: read
@@ -30,6 +30,8 @@ jobs:
       PRAWKO_MEDIA_INDEX_SHA256: ${{ vars.PRAWKO_MEDIA_INDEX_SHA256 }}
       PRAWKO_PLAY_PRIVACY_URL: ${{ vars.PRAWKO_PLAY_PRIVACY_URL }}
       PRAWKO_PLAY_UPLOAD_CERT_SHA256: ${{ vars.PRAWKO_PLAY_UPLOAD_CERT_SHA256 }}
+      PRAWKO_PREMIUM_VERIFY_URL: ${{ vars.PRAWKO_PREMIUM_VERIFY_URL }}
+      PRAWKO_PREMIUM_PUBLIC_KEY: ${{ vars.PRAWKO_PREMIUM_PUBLIC_KEY }}
       ZDAJKO_VERSION_NAME: ${{ inputs.version_name }}
 
     steps:
@@ -59,11 +61,14 @@ jobs:
       - name: Test, lint and build Zdajko
         run: |
           version_code=$((10000 + GITHUB_RUN_NUMBER))
-          if (( version_code <= 10007 )); then
-            echo '::error::An update must have a versionCode higher than 10007.'
+          if (( version_code <= 10008 )); then
+            echo '::error::An update must have a versionCode higher than 10008.'
             exit 1
           fi
           echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          if [[ -z "$PRAWKO_PREMIUM_VERIFY_URL" && -z "$PRAWKO_PREMIUM_PUBLIC_KEY" ]]; then
+            echo '::notice title=Zdajko Premium::This bundle has checkout disabled until the Premium verifier is configured.'
+          fi
           bash ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:bundleRelease \
             -PprawkoPlay=true -PprawkoPlayRightsConfirmed="$PRAWKO_PLAY_RIGHTS_CONFIRMED" \
             -PprawkoCatalogDir="$RUNNER_TEMP/zdajko-catalog" -PprawkoPlayCatalogSha256="${PRAWKO_PLAY_CATALOG_SHA256,,}" \
@@ -72,6 +77,11 @@ jobs:
 
       - name: Test media publishing tools
         run: python3 -m unittest discover -s tools/tests -v
+
+      - name: Test Premium verifier
+        run: |
+          php -l server/premium/verify.php
+          php server/premium/test_verify.php
 
       - name: Check Android App Bundle
         run: |

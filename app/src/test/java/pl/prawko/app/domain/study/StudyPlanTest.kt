@@ -94,7 +94,7 @@ class StudyPlanTest {
         val current = ReviewSessionSummary("DEMO-active", today, 40, 4, 5, 3, 4, 8)
         val previous = ReviewSessionSummary("DEMO-earlier", 43, 20, 12, 12, 11, 12, 2)
         val records = StudyPlanRecords(50, today, listOf(previous, done, current))
-        val plan = makeStudyPlan(questions, emptyMap(), records, insights, StudyGoal.LIGHT)
+        val plan = makeStudyPlan(questions, emptyMap(), records, insights, ReviewPlanOptions(StudyGoal.LIGHT.questionCount))
 
         assertEquals(50L..56L, plan.days.first().day..plan.days.last().day)
         assertEquals(7, plan.days.size)
@@ -114,7 +114,7 @@ class StudyPlanTest {
         val progress = mapOf(questions.first().id to ReviewProgress().answer(true, 100))
         val records = StudyPlanRecords(100, 100, emptyList())
         val insights = reviewInsights(questions, progress, 100)
-        val plan = makeStudyPlan(questions, progress, records, insights, StudyGoal.STANDARD)
+        val plan = makeStudyPlan(questions, progress, records, insights, ReviewPlanOptions(StudyGoal.STANDARD.questionCount))
         assertEquals(listOf(2, 1, 0, 0, 0, 0, 0), plan.days.map(PlannedDay::planned))
         assertEquals(listOf(0, 1, 0, 0, 0, 0, 0), plan.days.map(PlannedDay::pendingReviews))
         assertEquals(2, insights.count(ReviewStatus.NEW))

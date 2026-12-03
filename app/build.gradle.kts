@@ -1,4 +1,8 @@
 import java.net.URI
+import java.security.KeyFactory
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -15,9 +19,13 @@ val stablePreview = providers.gradleProperty("prawkoStablePreview").map(String::
 val previewMode = stablePreview || providers.gradleProperty("prawkoLocalPreview").map(String::toBooleanStrict).getOrElse(false)
 val playRelease = providers.gradleProperty("prawkoPlay").map(String::toBooleanStrict).getOrElse(false)
 val playVersionCode = providers.gradleProperty("prawkoPlayVersionCode").orElse("0").map(String::toInt)
-val playVersionName = providers.gradleProperty("prawkoPlayVersionName").getOrElse("1.2.0")
+val playVersionName = providers.gradleProperty("prawkoPlayVersionName").getOrElse("1.3.0")
 val playCatalogSha = providers.gradleProperty("prawkoPlayCatalogSha256").getOrElse("").trim().lowercase()
 val privacyUrl = providers.gradleProperty("prawkoPlayPrivacyUrl").getOrElse("").trim()
+val premiumVerifyUrl = providers.gradleProperty("prawkoPremiumVerifyUrl")
+    .orElse(providers.environmentVariable("PRAWKO_PREMIUM_VERIFY_URL")).getOrElse("").trim()
+val premiumPublicKey = providers.gradleProperty("prawkoPremiumPublicKey")
+    .orElse(providers.environmentVariable("PRAWKO_PREMIUM_PUBLIC_KEY")).getOrElse("").trim()
 val rightsConfirmed = providers.gradleProperty("prawkoPlayRightsConfirmed").getOrElse("false")
 val stableVersionCode = providers.gradleProperty("prawkoPreviewVersionCode").map(String::toInt)
     .map { code -> code.also { require(it in 1..2_100_000_000) { "Invalid prawkoPreviewVersionCode" } } }
@@ -35,6 +43,19 @@ require(catalogPath == null || (!demoMode && !previewMode)) {
     "Bundled catalogs cannot be combined with prawkoDemo or prawkoLocalPreview"
 }
 if (playRelease) {
+    require(premiumVerifyUrl.isEmpty() == premiumPublicKey.isEmpty()) { "Configure both Premium verifier values or leave both empty." }
+    if (premiumVerifyUrl.isNotEmpty()) {
+        val uri = URI(premiumVerifyUrl)
+        require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.fragment == null && uri.query == null) {
+            "Set a direct HTTPS endpoint for Premium without credentials or URL parameters."
+        }
+        val key = runCatching {
+            KeyFactory.getInstance("RSA").generatePublic(
+                X509EncodedKeySpec(Base64.getDecoder().decode(premiumPublicKey)),
+            ) as RSAPublicKey
+        }.getOrNull()
+        require(key != null && key.modulus.bitLength() >= 2048) { "Set a Base64 DER RSA public key of at least 2048 bits." }
+    }
     require(Regex("[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}").matches(playVersionName)) { "Use a version name such as 1.0.0." }
     require(playCatalogSha.isEmpty() || Regex("[a-f0-9]{64}").matches(playCatalogSha)) { "Invalid Play catalog SHA-256." }
     if (privacyUrl.isNotEmpty()) {
@@ -84,6 +105,8 @@ android {
         release {
             if (playRelease) {
                 manifestPlaceholders["appLabel"] = "Zdajko"
+                buildConfigField("String", "PREMIUM_VERIFY_URL", buildConfigString(premiumVerifyUrl))
+                buildConfigField("String", "PREMIUM_PUBLIC_KEY", buildConfigString(premiumPublicKey))
                 buildConfigField("String", "PRAWKO_MEDIA_INDEX_SHA256", buildConfigString(mediaIndexSha))
                 buildConfigField("String", "PLAY_CATALOG_SHA256", buildConfigString(playCatalogSha))
                 buildConfigField("String", "PLAY_PRIVACY_URL", buildConfigString(privacyUrl))
@@ -93,11 +116,13 @@ android {
 
     sourceSets {
         named("debug") {
+            java.srcDir("src/noPlayBilling/java")
             java.srcDir(if (previewMode) "src/catalogPreview/java" else "src/noCatalogPreview/java")
             java.srcDir(if (previewMode) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
             if (previewMode) manifest.srcFile("src/mediaNetwork/AndroidManifest.xml")
         }
         named("release") {
+            java.srcDir(if (playRelease) "src/playBilling/java" else "src/noPlayBilling/java")
             java.srcDir("src/noCatalogPreview/java")
             java.srcDir(if (playRelease) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
             if (playRelease) {
@@ -169,6 +194,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.6")
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("com.google.code.gson:gson:2.13.2")
+    if (playRelease) add("releaseImplementation", "com.android.billingclient:billing:9.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     ksp("androidx.room:room-compiler:2.8.4")
 
