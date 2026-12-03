@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,7 +75,7 @@ internal fun SignQuizSetup(
 ) {
     var mode by rememberSaveable { mutableStateOf(SignQuizMode.MEANING) }
     var group by rememberSaveable { mutableStateOf<SignGroup?>(null) }
-    var length by rememberSaveable { mutableStateOf(10) }
+    var length by rememberSaveable { mutableIntStateOf(10) }
     var custom by rememberSaveable { mutableStateOf(false) }
     var customText by rememberSaveable { mutableStateOf("10") }
     val selectedGroup = group.takeIf { custom }
