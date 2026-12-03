@@ -2,6 +2,9 @@ package pl.prawko.app.ui.media
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -60,8 +63,10 @@ class QuestionVideoTest {
         try {
             compose.setContent {
                 PrawkoTheme {
-                    QuestionVideo(Uri.fromFile(target).toString(), controls = true, playing = false, startPositionMs = 0) {
-                        failed = true
+                    CompositionLocalProvider(LocalAccessibilityManager provides TestAccessibilityTimeout) {
+                        QuestionVideo(Uri.fromFile(target).toString(), controls = true, playing = false, startPositionMs = 0) {
+                            failed = true
+                        }
                     }
                 }
             }
@@ -80,4 +85,13 @@ class QuestionVideoTest {
     private fun waitForControl(label: String) = compose.waitUntil(60_000) { controlCount(label) == 1 }
 
     private fun controlCount(label: String) = compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size
+}
+
+private object TestAccessibilityTimeout : AccessibilityManager {
+    override fun calculateRecommendedTimeoutMillis(
+        originalTimeoutMillis: Long,
+        containsIcons: Boolean,
+        containsText: Boolean,
+        containsControls: Boolean,
+    ): Long = if (containsControls) maxOf(originalTimeoutMillis, 30_000L) else originalTimeoutMillis
 }
