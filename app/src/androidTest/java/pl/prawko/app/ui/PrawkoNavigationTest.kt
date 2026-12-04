@@ -33,6 +33,8 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import pl.prawko.app.data.DemoQuestionRepository
+import pl.prawko.app.data.drivercenter.DriverCenterService
+import pl.prawko.app.data.drivercenter.NoDriverReminders
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
@@ -56,6 +58,7 @@ import pl.prawko.app.domain.exam.ExamDrawResult
 import pl.prawko.app.domain.exam.ExamEngine
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.ui.drivercenter.DriverCenterFeature
 import pl.prawko.app.ui.navigation.PrawkoApp
 import pl.prawko.app.ui.navigation.PrawkoFeatures
 import pl.prawko.app.ui.theme.PrawkoTheme
@@ -240,6 +243,23 @@ class PrawkoNavigationTest {
     }
 
     @Test
+    fun freeDriverCenterOpensFromDashboardAndMainNavigation() {
+        val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
+        showApp(UserPreferences(onboardingCompleted = true), driverCenter = driverCenter)
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Centrum kierowcy"))
+        compose.onNodeWithText("Centrum kierowcy").performClick()
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
+        compose.onNodeWithText("Start").performClick()
+        if (compose.onAllNodesWithText("Kierowca").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Kierowca").performClick()
+        } else {
+            compose.onNodeWithText("Więcej").performClick()
+            compose.onNodeWithTag("driver-center-more").performClick()
+        }
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
+    }
+
+    @Test
     fun premiumRoutesRefreshAccessAndKeepFreeSettingsAvailable() {
         val billing = TestBilling()
         showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = PremiumServices(billing) { PlayCode.ERROR })
@@ -312,6 +332,7 @@ class PrawkoNavigationTest {
         demo: Boolean = false,
         reviewQuestionLimit: Int? = null,
         premium: PremiumServices? = null,
+        driverCenter: DriverCenterFeature? = null,
         categorySelector: Boolean = false,
     ): String? {
         val full = DemoQuestionRepository()
@@ -333,6 +354,7 @@ class PrawkoNavigationTest {
             mediaRepository = LocalMediaRepository(ApplicationProvider.getApplicationContext()),
             isDemo = demo,
             installMediaPack = { _, _, _ -> error("No pack is selected in this test") },
+            driverCenter = driverCenter,
             premium = premium,
             categorySummaries = if (categorySelector) {
                 { flowOf(listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0))) }

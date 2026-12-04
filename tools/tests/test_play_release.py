@@ -100,6 +100,9 @@ class PlayReleaseTest(unittest.TestCase):
                 <application android:label="Zdajko" android:usesCleartextTraffic="false" />
             </manifest>''')
         release.inspect_manifest(manifest, 10001, "1.0.0")
+        for permission in ("android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED"):
+            XML.SubElement(manifest, "uses-permission", {release.ANDROID + "name": permission})
+        release.inspect_manifest(manifest, 10001, "1.0.0")
         with self.assertRaises(ValueError):
             release.inspect_manifest(manifest, 10002, "1.0.0")
         XML.SubElement(manifest, "uses-permission", {release.ANDROID + "name": "android.permission.RECORD_AUDIO"})
