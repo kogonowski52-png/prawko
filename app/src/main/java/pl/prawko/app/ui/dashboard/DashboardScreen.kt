@@ -73,6 +73,7 @@ internal fun DashboardDestination(
     onToday: () -> Unit,
     onPlan: () -> Unit,
     onReadiness: () -> Unit,
+    driverCenter: (@Composable () -> Unit)? = null,
     availability: QuestionAvailability,
     category: LicenseCategory,
     onCategories: (() -> Unit)?,
@@ -98,6 +99,7 @@ internal fun DashboardDestination(
         onReload = model::reloadStudy,
         plan = (plan as? ProgressLoad.Ready)?.data,
         readiness = readiness,
+        driverCenter = driverCenter,
         openingStudy = openingStudy,
         onToday = onToday,
         onPlan = onPlan,
@@ -121,6 +123,7 @@ internal fun DashboardScreen(
     onSettings: () -> Unit = {},
     onResult: (String) -> Unit = {},
     onReload: () -> Unit = {},
+    driverCenter: (@Composable () -> Unit)? = null,
     plan: StudyPlan? = null,
     readiness: ProgressLoad<ExamReadiness?>? = null,
     openingStudy: Boolean = false,
@@ -142,6 +145,7 @@ internal fun DashboardScreen(
         ) {
             item("brand") { DashboardHeader(category, onCategories, onSettings) }
             item("welcome") { ScreenTitle("Cześć!", description = "Wybierz, co chcesz dziś przećwiczyć.") }
+            if (driverCenter != null) item("driver-center") { driverCenter() }
             if (wide) {
                 item("overview") {
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {

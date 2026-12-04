@@ -2,14 +2,21 @@ package pl.prawko.app.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -20,6 +27,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import pl.prawko.app.data.drivercenter.LocalDriverCenterStore
 import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.local.MIGRATION_2_3
 import pl.prawko.app.data.local.MIGRATION_3_4
@@ -38,6 +46,10 @@ import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.QuestionAnswers
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.StudyQuestionProgress
+import pl.prawko.app.domain.drivercenter.DriverCategory
+import pl.prawko.app.domain.drivercenter.DriverExamDraft
+import pl.prawko.app.domain.drivercenter.DriverExamKind
+import pl.prawko.app.domain.drivercenter.PlannedDriverExam
 import pl.prawko.app.domain.exam.ExamAnswer
 import pl.prawko.app.domain.exam.ExamClock
 import pl.prawko.app.domain.exam.ExamCompletion
@@ -57,6 +69,36 @@ import pl.prawko.app.domain.study.studyDay
 @RunWith(AndroidJUnit4::class)
 class RoomProgressRepositoryTest {
     private val appContext get() = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test
+    fun enablingDriverCenterKeepsItsOwnDataDuringLegacyRoomMigration() = runBlocking {
+        val name = "driver-center-migration-${UUID.randomUUID()}.db"
+        val preferencesFile = File(appContext.cacheDir, "$name.preferences_pb")
+        val job = SupervisorJob()
+        val store = LocalDriverCenterStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO)) { preferencesFile })
+        val plan = PlannedDriverExam("local-plan", DriverExamDraft(LocalDate.of(2026, 12, 21), LocalTime.of(10, 30),
+            DriverExamKind.THEORY, DriverCategory.B, "WORD testowy"))
+        val version = "DEMO-from-v2"
+        val id = "DEMO-existing"
+        try {
+            withContext(Dispatchers.IO) {
+                createLegacyDatabase(name, 7) { db ->
+                    db.execSQL("INSERT INTO study_favorites VALUES ('$version', '$id')")
+                }
+            }
+            store.update { it.copy(exam = plan) }
+            openDatabase(name).useDatabase { database ->
+                val progress = RoomStudyProgressRepository(database).observeProgress(version).first()
+                assertTrue(progress.getValue(id).isFavorite)
+                assertEquals(plan, store.state.first().exam)
+            }
+        } finally {
+            job.cancelAndJoin()
+            preferencesFile.delete()
+            appContext.deleteDatabase(name)
+        }
+        Unit
+    }
 
     @Test
     fun studyAttemptsAndFavoritesSurviveReopeningAndStayScopedToCatalogVersion() = runBlocking {

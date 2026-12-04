@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -32,11 +35,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
@@ -57,6 +62,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import pl.prawko.app.BuildConfig
@@ -78,11 +84,15 @@ import pl.prawko.app.domain.study.StudyReviewRepository
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.ui.PrawkoUiState
+import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.CatalogModeBanner
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.category.CategoryDestination
 import pl.prawko.app.ui.dashboard.DashboardDestination
+import pl.prawko.app.ui.drivercenter.DriverCenterDestination
+import pl.prawko.app.ui.drivercenter.DriverCenterFeature
+import pl.prawko.app.ui.drivercenter.DriverDashboardShortcut
 import pl.prawko.app.ui.exam.ExamScreen
 import pl.prawko.app.ui.onboarding.OnboardingScreen
 import pl.prawko.app.ui.progress.ExamResultScreen
@@ -116,6 +126,7 @@ internal class PrawkoFeatures(
     val mediaRepository: MediaRepository,
     val isDemo: Boolean,
     val installMediaPack: suspend (String, InputStream, String) -> Int,
+    val driverCenter: DriverCenterFeature? = null,
     val catalogPreviewSettings: (@Composable () -> Unit)? = null,
     val mediaFolderImport: MediaFolderImport? = null,
     val mediaDownloader: MediaDownloader? = null,
@@ -150,6 +161,7 @@ private enum class AppTab(val route: String, val label: String, val icon: Prawko
     STUDY("study", "Nauka", PrawkoSymbol.BOOK),
     EXAM("exam", "Egzamin", PrawkoSymbol.EXAM),
     PROGRESS("progress", "Postępy", PrawkoSymbol.PROGRESS),
+    DRIVER("driver-center", "Kierowca", PrawkoSymbol.ARCHIVE),
     SETTINGS("settings", "Ustawienia", PrawkoSymbol.SETTINGS),
 }
 
@@ -165,6 +177,11 @@ internal fun PrawkoApp(
     onStudyGoalChange: (StudyGoal) -> Unit = {},
     onPremiumPlanChange: (PremiumPlanSettings) -> Unit = {},
     onCategoryChange: (LicenseCategory) -> Unit = {},
+    openDriverExam: Boolean = false,
+    onDriverExamOpened: () -> Unit = {},
+    openStudy: Boolean = false,
+    onStudyOpened: () -> Unit = {},
+    onDriverStudyCategory: ((LicenseCategory) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val navController = rememberNavController()
@@ -212,6 +229,29 @@ internal fun PrawkoApp(
     )
     LaunchedEffect(planModel, planOptions) { planModel.setGoal(planOptions) }
     val screenScope = rememberCoroutineScope()
+    val driver = features.driverCenter
+    val tabs = AppTab.entries.filter { it != AppTab.DRIVER || driver != null }
+    var dashboardExamRequested by rememberSaveable { mutableStateOf(false) }
+    val openDriverCenter = { navController.selectTab(AppTab.DRIVER) }
+    val openDriverAssistant = {
+        dashboardExamRequested = true
+        openDriverCenter()
+    }
+    val startDriverStudy: (LicenseCategory) -> Unit = { target ->
+        if (target == category) navController.selectTab(AppTab.STUDY)
+        else screenScope.launch {
+            try {
+                val available = features.categorySummaries?.invoke()?.first().orEmpty()
+                    .any { it.category == target.name && it.questionCount > 0 }
+                if (available && onDriverStudyCategory != null) onDriverStudyCategory(target)
+                else snackbar.showSnackbar("Pytania do nauki kategorii ${target.name} są jeszcze niedostępne.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                snackbar.showSnackbar("Nie udało się otworzyć nauki. Spróbuj ponownie.")
+            }
+        }
+    }
     var openingStudy by remember(planModel) { mutableStateOf(false) }
     val openCategories: (() -> Unit)? = features.categorySummaries?.let {
         { navController.navigate(CategoriesRoute) { launchSingleTop = true } }
@@ -267,6 +307,16 @@ internal fun PrawkoApp(
         windowWidth >= 840.dp && density.fontScale <= 1.3f && preferences?.onboardingCompleted == true
     }
 
+    LaunchedEffect(openDriverExam, preferences?.onboardingCompleted, driver) {
+        if (openDriverExam && preferences?.onboardingCompleted == true && driver != null) openDriverCenter()
+    }
+    LaunchedEffect(openStudy, preferences?.onboardingCompleted) {
+        if (openStudy && preferences?.onboardingCompleted == true) {
+            navController.selectTab(AppTab.STUDY)
+            onStudyOpened()
+        }
+    }
+
     LaunchedEffect(state.preferenceWriteFailed) {
         if (state.preferenceWriteFailed) {
             snackbar.showSnackbar("Nie udało się zapisać ustawień. Spróbuj ponownie.")
@@ -284,12 +334,12 @@ internal fun PrawkoApp(
         },
         bottomBar = {
             if (railTab == null && preferences?.onboardingCompleted == true && tab != null) {
-                AppNavigationBar(tab, navController::selectTab)
+                AppNavigationBar(tab, tabs, navController::selectTab, compactDriver = driver != null && (windowWidth < 390.dp || density.fontScale > 1.3f))
             }
         },
     ) { padding ->
         if (railTab != null) {
-            AppNavigationRail(railTab, navController::selectTab, Modifier.fillMaxHeight().padding(padding))
+            AppNavigationRail(railTab, tabs, navController::selectTab, Modifier.fillMaxHeight().padding(padding))
         }
         val content = Modifier
             .fillMaxSize()
@@ -321,6 +371,9 @@ internal fun PrawkoApp(
                         openingStudy = openingStudy,
                         onToday = openToday,
                         onPlan = openPlan,
+                        driverCenter = driver?.let { center ->
+                            { DriverDashboardShortcut(center.service, openDriverCenter, openDriverAssistant, startDriverStudy) }
+                        },
                         onReadiness = openReadiness,
                         availability = state.questionAvailability,
                         category = category,
@@ -363,6 +416,14 @@ internal fun PrawkoApp(
                         navController.popBackStack()
                         navController.selectTab(AppTab.EXAM)
                     }
+                }
+                if (driver != null) composable(AppTab.DRIVER.route) {
+                    DriverCenterDestination(
+                        driver, category,
+                        openExam = openDriverExam || dashboardExamRequested,
+                        examOpened = { dashboardExamRequested = false; onDriverExamOpened() },
+                        onStudy = startDriverStudy,
+                    )
                 }
                 composable(AppTab.SETTINGS.route) {
                     SettingsDestination(
@@ -621,9 +682,9 @@ internal fun PrawkoApp(
 }
 
 @Composable
-private fun AppNavigationRail(selectedTab: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier) {
+private fun AppNavigationRail(selectedTab: AppTab, tabs: List<AppTab>, onSelect: (AppTab) -> Unit, modifier: Modifier) {
     NavigationRail(modifier.width(80.dp), windowInsets = WindowInsets(0, 0, 0, 0)) {
-        AppTab.entries.forEach { tab ->
+        tabs.forEach { tab ->
             NavigationRailItem(
                 selected = tab == selectedTab,
                 onClick = { onSelect(tab) },
@@ -635,12 +696,23 @@ private fun AppNavigationRail(selectedTab: AppTab, onSelect: (AppTab) -> Unit, m
 }
 
 @Composable
-private fun AppNavigationBar(selectedTab: AppTab, onSelect: (AppTab) -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class)
+private fun AppNavigationBar(selectedTab: AppTab, tabs: List<AppTab>, onSelect: (AppTab) -> Unit, compactDriver: Boolean) {
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    val moreTabs = listOf(AppTab.DRIVER, AppTab.SETTINGS)
+    if (showMore && compactDriver) {
+        ModalBottomSheet(onDismissRequest = { showMore = false }) {
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 22.dp)) {
+                ActionTile("Centrum kierowcy", PrawkoSymbol.ARCHIVE, { showMore = false; onSelect(AppTab.DRIVER) }, Modifier.fillMaxWidth().testTag("driver-center-more"))
+                ActionTile("Ustawienia", PrawkoSymbol.SETTINGS, { showMore = false; onSelect(AppTab.SETTINGS) }, Modifier.fillMaxWidth())
+            }
+        }
+    }
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
             val fontScale = LocalDensity.current.fontScale
-            AppTab.entries.forEach { tab ->
+            tabs.filterNot { compactDriver && it in moreTabs }.forEach { tab ->
                 NavigationBarItem(
                     selected = tab == selectedTab,
                     onClick = { onSelect(tab) },
@@ -655,6 +727,13 @@ private fun AppNavigationBar(selectedTab: AppTab, onSelect: (AppTab) -> Unit) {
                     colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
                 )
             }
+            if (compactDriver) NavigationBarItem(
+                selected = selectedTab in moreTabs,
+                onClick = { showMore = true },
+                icon = { PrawkoIcon(PrawkoSymbol.LIST, Modifier.size(22.dp)) },
+                label = { Text("Więcej", style = MaterialTheme.typography.labelSmall) },
+                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
+            )
         }
     }
 }
