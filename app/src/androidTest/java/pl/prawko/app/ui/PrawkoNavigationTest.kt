@@ -102,7 +102,8 @@ class PrawkoNavigationTest {
         val assets = RoadSignsAssets(ApplicationProvider.getApplicationContext<Context>().assets)
         val signs = RoadSignsFeature(RoadSignsRepository(database), assets::catalog, assets::bitmap)
         val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
-        showApp(UserPreferences(onboardingCompleted = true), demo = true, driverCenter = driverCenter, roadSigns = signs)
+        val premium = PremiumServices(TestBilling()) { PlayCode.ERROR }
+        showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = premium, driverCenter = driverCenter, roadSigns = signs)
 
         val dashboard = compose.onNodeWithTag("dashboard")
         dashboard.performScrollToNode(hasText("Znaki drogowe"))
@@ -118,6 +119,12 @@ class PrawkoNavigationTest {
         awaitText("Wszystkie pytania").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Znaki drogowe").performScrollTo().performClick()
         awaitText("0 z 380").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        if (compose.onAllNodesWithText("Więcej").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Więcej").performClick()
+        }
+        compose.onNodeWithText("Ustawienia").performClick()
+        awaitText("Zdajko Premium").performScrollTo().assertIsDisplayed()
     }
 
     @Test

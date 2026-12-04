@@ -59,8 +59,8 @@ class DriverReminderReceiver : BroadcastReceiver() {
 }
 
 internal class AndroidDriverReminders(private val context: Context) : DriverReminderTransport {
-    private val alarms = context.getSystemService(AlarmManager::class.java)
-    private val notifications = NotificationManagerCompat.from(context)
+    private val alarms by lazy { context.getSystemService(AlarmManager::class.java) }
+    private val notifications by lazy { NotificationManagerCompat.from(context) }
 
     override fun canPost(): Boolean = driverNotificationsAvailable(context)
 
