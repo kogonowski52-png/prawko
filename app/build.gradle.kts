@@ -18,6 +18,10 @@ val demoMode = providers.gradleProperty("prawkoDemo").map(String::toBooleanStric
 val stablePreview = providers.gradleProperty("prawkoStablePreview").map(String::toBooleanStrict).getOrElse(false)
 val previewMode = stablePreview || providers.gradleProperty("prawkoLocalPreview").map(String::toBooleanStrict).getOrElse(false)
 val playRelease = providers.gradleProperty("prawkoPlay").map(String::toBooleanStrict).getOrElse(false)
+val qaMode = providers.gradleProperty("prawkoQa").map(String::toBooleanStrict).getOrElse(false)
+val qaCatalogSha = providers.gradleProperty("prawkoQaCatalogSha256")
+    .getOrElse("da7d6eaf2a7628cc7e66f6f90d79f58985e1ebb66e2426f5ce86e0b115174aae").trim().lowercase()
+val debugMediaNetwork = previewMode || qaMode
 val playVersionCode = providers.gradleProperty("prawkoPlayVersionCode").orElse("0").map(String::toInt)
 val playVersionName = providers.gradleProperty("prawkoPlayVersionName").getOrElse("1.4.0")
 val playCatalogSha = providers.gradleProperty("prawkoPlayCatalogSha256").getOrElse("").trim().lowercase()
@@ -34,11 +38,16 @@ val catalogPath = providers.gradleProperty("prawkoCatalogDir").orNull
 val mediaIndexSha = providers.gradleProperty("prawkoMediaIndexSha256")
     .orElse(providers.environmentVariable("PRAWKO_MEDIA_INDEX_SHA256"))
     .getOrElse("").trim().lowercase()
-require(!previewMode || mediaIndexSha.isEmpty() || Regex("[a-f0-9]{64}").matches(mediaIndexSha)) {
+require(!debugMediaNetwork || mediaIndexSha.isEmpty() || Regex("[a-f0-9]{64}").matches(mediaIndexSha)) {
     "prawkoMediaIndexSha256 must be the 64 hex digits of the original SHA256SUMS file"
 }
 require(!demoMode || !previewMode) { "Use either prawkoDemo or prawkoLocalPreview" }
 require(!playRelease || (!demoMode && !previewMode)) { "Play cannot be built with DEMO or Katalog TEST." }
+require(!qaMode || (!demoMode && !previewMode && !playRelease)) { "prawkoQa is a standalone debug build." }
+require(!qaMode || providers.environmentVariable("GITHUB_ACTIONS").orNull != "true") {
+    "Zdajko QA embeds a private catalog and must be built locally."
+}
+require(!qaMode || Regex("[a-f0-9]{64}").matches(qaCatalogSha)) { "prawkoQaCatalogSha256 requires 64 hex digits." }
 require(catalogPath == null || (!demoMode && !previewMode)) {
     "Bundled catalogs cannot be combined with prawkoDemo or prawkoLocalPreview"
 }
@@ -80,6 +89,8 @@ android {
         versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "PRAWKO_DEMO", "false")
+        buildConfigField("boolean", "PRAWKO_QA", "false")
+        buildConfigField("String", "QA_CATALOG_SHA256", "\"\"")
         buildConfigField("String", "PLAY_CATALOG_SHA256", "\"\"")
         buildConfigField("String", "PLAY_PRIVACY_URL", "\"\"")
         manifestPlaceholders["appLabel"] = "@string/app_name"
@@ -98,9 +109,15 @@ android {
                 applicationIdSuffix = if (stablePreview) ".catalogtest" else ".preview"
                 versionNameSuffix = "-Katalog-TEST"
                 resValue("string", "app_name", if (stablePreview) "Prawko Katalog TEST 2027" else "Prawko Katalog TEST")
-                buildConfigField("String", "PRAWKO_MEDIA_INDEX_SHA256", "\"$mediaIndexSha\"")
                 if (stablePreview) signingConfig = null
             }
+            if (qaMode) {
+                applicationIdSuffix = ".qa"
+                resValue("string", "app_name", "Zdajko QA")
+                buildConfigField("boolean", "PRAWKO_QA", "true")
+                buildConfigField("String", "QA_CATALOG_SHA256", buildConfigString(qaCatalogSha))
+            }
+            if (debugMediaNetwork) buildConfigField("String", "PRAWKO_MEDIA_INDEX_SHA256", buildConfigString(mediaIndexSha))
         }
         release {
             if (playRelease) {
@@ -118,8 +135,8 @@ android {
         named("debug") {
             java.srcDir("src/noPlayBilling/java")
             java.srcDir(if (previewMode) "src/catalogPreview/java" else "src/noCatalogPreview/java")
-            java.srcDir(if (previewMode) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
-            if (previewMode) manifest.srcFile("src/mediaNetwork/AndroidManifest.xml")
+            java.srcDir(if (debugMediaNetwork) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
+            if (debugMediaNetwork) manifest.srcFile("src/mediaNetwork/AndroidManifest.xml")
         }
         named("release") {
             java.srcDir(if (playRelease) "src/playBilling/java" else "src/noPlayBilling/java")
@@ -133,6 +150,7 @@ android {
         if (previewMode) {
             named("androidTest") { java.srcDir("src/catalogPreviewAndroidTest/java") }
         }
+        if (qaMode) named("androidTest") { java.srcDir("src/qaAndroidTest/java") }
     }
 
     buildFeatures {
@@ -162,6 +180,15 @@ if (playRelease) {
 if (stablePreview) {
     androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output -> output.versionCode.set(stableVersionCode) }
+    }
+}
+
+if (qaMode) {
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) { variant ->
+        variant.enable = false
+    }
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { it.versionName.set("1.7.0-QA") }
     }
 }
 
@@ -209,7 +236,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-abstract class StagePlayCatalog : DefaultTask() {
+abstract class StageBundledCatalog : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val catalog: RegularFileProperty
@@ -230,7 +257,25 @@ abstract class StagePlayCatalog : DefaultTask() {
 }
 
 val catalogFile = catalogPath?.let { rootProject.file(it).resolve("questions.json") }
-if (playRelease) {
+if (qaMode) {
+    val qaCatalogFile = catalogFile ?: rootProject.file("local-data/zdajko-qa/questions.json")
+    val stageQaCatalog by tasks.registering(StageBundledCatalog::class) {
+        catalog.fileValue(qaCatalogFile)
+        assets.set(layout.buildDirectory.dir("generated/zdajko-qa/assets"))
+    }
+    val verifyQaCatalog by tasks.registering(Exec::class) {
+        dependsOn(stageQaCatalog)
+        val staged = stageQaCatalog.flatMap { it.assets.file("catalog/questions.json") }
+        val validator = rootProject.file("tools/prepare_play_catalog.py")
+        val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
+        environment("PYTHONUTF8", "1")
+        commandLine(python + listOf(validator.absolutePath, "validate-qa", staged.get().asFile.absolutePath, "--sha256", qaCatalogSha))
+    }
+    tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(verifyQaCatalog) }
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stageQaCatalog, StageBundledCatalog::assets)
+    }
+} else if (playRelease) {
     val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
     val verifyPlayCatalog by tasks.registering(Exec::class) {
         val validator = rootProject.file("tools/prepare_play_catalog.py")
@@ -254,12 +299,12 @@ if (playRelease) {
         dependsOn(verifyTheoryCourse)
     }
     if (catalogFile != null) {
-        val stageCatalogAssets by tasks.registering(StagePlayCatalog::class) {
+        val stageCatalogAssets by tasks.registering(StageBundledCatalog::class) {
             catalog.fileValue(catalogFile)
             dependsOn(verifyPlayCatalog)
         }
         androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
-            variant.sources.assets?.addGeneratedSourceDirectory(stageCatalogAssets, StagePlayCatalog::assets)
+            variant.sources.assets?.addGeneratedSourceDirectory(stageCatalogAssets, StageBundledCatalog::assets)
         }
         tasks.withType<Test>().configureEach {
             systemProperty("prawko.play.catalog", catalogFile.absolutePath)

@@ -65,6 +65,9 @@ internal interface QuestionDao {
     @Query("SELECT category FROM active_question_datasets WHERE datasetVersion = :version")
     suspend fun activeCategories(version: String): List<String>
 
+    @Query("DELETE FROM active_question_datasets WHERE datasetVersion = :version AND category NOT IN (:enabled)")
+    suspend fun removeDisabledCategories(version: String, enabled: Set<String>)
+
     @Update
     suspend fun updateDataset(dataset: QuestionDatasetEntity)
 

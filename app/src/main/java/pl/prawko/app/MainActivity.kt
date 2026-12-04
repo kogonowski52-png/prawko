@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
                     examRepository = container.exams(category),
                     mediaRepository = container.mediaRepository,
                     isDemo = BuildConfig.PRAWKO_DEMO,
+                    isQa = BuildConfig.PRAWKO_QA,
                     installMediaPack = { version, input, checksum ->
                         container.mediaRepository.installPack(version, input, checksum).fileCount
                     },

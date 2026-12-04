@@ -32,6 +32,7 @@ import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.PreferencesRepository
+import pl.prawko.app.domain.QuestionAvailability
 import pl.prawko.app.data.local.DatasetSource
 import pl.prawko.app.data.signs.RoadSignsAssets
 import pl.prawko.app.data.signs.RoadSignsRepository
@@ -52,7 +53,12 @@ class AppContainer(context: Context) {
     }
     private val catalogInitialization by lazy {
         applicationScope.async {
-            installBundledCatalog(appContext.assets, database, BuildConfig.PLAY_CATALOG_SHA256.ifEmpty { null })
+            installBundledCatalog(
+                appContext.assets,
+                database,
+                playCatalogSha = BuildConfig.PLAY_CATALOG_SHA256.ifEmpty { null },
+                qaCatalogSha = BuildConfig.QA_CATALOG_SHA256.takeIf { BuildConfig.PRAWKO_QA },
+            )
         }
     }
     internal val driverCenter by lazy {
@@ -70,9 +76,10 @@ class AppContainer(context: Context) {
             } else {
                 val local = RoomQuestionRepository(database.questionDao(), category = category)
                 val installed = object : QuestionRepository {
-                    override val availability = afterCatalogInitialization(local.availability)
-                    override val activeDatasetVersion = afterCatalogInitialization(local.activeDatasetVersion)
-                    override fun observeQuestions(datasetVersion: String) = afterCatalogInitialization(local.observeQuestions(datasetVersion))
+                    override val availability = afterCatalogInitialization(local.availability, QuestionAvailability.UNAVAILABLE)
+                    override val activeDatasetVersion = afterCatalogInitialization(local.activeDatasetVersion, null)
+                    override fun observeQuestions(datasetVersion: String) =
+                        afterCatalogInitialization(local.observeQuestions(datasetVersion), emptyList())
                 }
                 if (category == LicenseCategory.B) selectBuildQuestionRepository(installed) else installed
             }
@@ -81,7 +88,7 @@ class AppContainer(context: Context) {
 
     internal fun categorySummaries(): Flow<List<CategorySummary>> = when {
         catalogPreview != null -> database.questionDao().observeCategorySummaries(DatasetSource.DEMO)
-        else -> afterCatalogInitialization(database.questionDao().observeCategorySummaries(DatasetSource.VERIFIED_OFFICIAL))
+        else -> afterCatalogInitialization(database.questionDao().observeCategorySummaries(DatasetSource.VERIFIED_OFFICIAL), emptyList())
     }
 
     internal fun studyProgress(category: LicenseCategory) = RoomStudyProgressRepository(database, category)
@@ -101,8 +108,8 @@ class AppContainer(context: Context) {
         DataStorePreferencesRepository(appContext.prawkoPreferences)
     }
 
-    private fun <T> afterCatalogInitialization(query: Flow<T>): Flow<T> = flow {
-        catalogInitialization.await()
-        emitAll(query)
+    private fun <T> afterCatalogInitialization(query: Flow<T>, unavailable: T): Flow<T> = flow {
+        val installed = catalogInitialization.await()
+        if (BuildConfig.PRAWKO_QA && !installed) emit(unavailable) else emitAll(query)
     }
 }

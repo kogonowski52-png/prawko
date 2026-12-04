@@ -41,10 +41,12 @@ def unique_fields(pairs):
     return fields
 
 
-def read_catalog(data: bytes, *, source: str) -> dict:
+def read_catalog(data: bytes, *, source: str, qa: bool = False) -> dict:
     catalog = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
     if isinstance(catalog, dict) and catalog.get("schemaVersion") == 2:
-        return validate_all_categories(catalog, source)
+        return validate_all_categories(catalog, source, qa=qa)
+    if qa:
+        raise ValueError("Zdajko QA wymaga katalogu schemaVersion 2 z listą enabledCategories.")
     if not isinstance(catalog, dict) or set(catalog) != {
         "schemaVersion", "datasetVersion", "category", "source", "sourceReference", "sourceSha256", "questions",
     }:
@@ -111,16 +113,19 @@ def has_text(value, maximum, *, label=False):
     return isinstance(value, str) and bool(value.strip()) and valid_text(value, maximum, label=label)
 
 
-def validate_all_categories(catalog: dict, source: str) -> dict:
+def validate_all_categories(catalog: dict, source: str, *, qa: bool = False) -> dict:
     if set(catalog) != {"schemaVersion", "datasetVersion", "enabledCategories", "source",
                         "sourceReference", "sourceSha256", "questions"}:
         raise ValueError("Niepoprawne pola katalogu wielokategorii.")
-    if catalog["datasetVersion"] != VERSION or catalog["source"] != source or not SHA256.fullmatch(catalog["sourceSha256"]):
+    source_sha = catalog["sourceSha256"]
+    if (catalog["datasetVersion"] != VERSION or catalog["source"] != source
+            or not isinstance(source_sha, str) or not SHA256.fullmatch(source_sha)):
         raise ValueError("Wymagany jest zweryfikowany katalog dla obecnej wersji multimediów.")
     if not has_text(catalog["sourceReference"], 2048):
         raise ValueError("Brak poprawnego opisu źródła.")
     enabled = catalog["enabledCategories"]
-    if not isinstance(enabled, list) or set(enabled) - set(THEORY_CATEGORIES) or len(enabled) != len(set(enabled)) or "B" not in enabled:
+    if (not isinstance(enabled, list) or not enabled or not all(code in THEORY_CATEGORIES for code in enabled)
+            or len(enabled) != len(set(enabled)) or (not qa and "B" not in enabled)):
         raise ValueError("Niepoprawna lista kategorii dostępnych w wydaniu.")
     questions = catalog["questions"]
     if not isinstance(questions, list) or not 1 <= len(questions) <= MAX_BUNDLE_ROWS:
@@ -159,6 +164,10 @@ def validate_all_categories(catalog: dict, source: str) -> dict:
             roles.add(role)
             if path is not None and (not isinstance(path, str) or not ASSET.fullmatch(path)):
                 raise ValueError(f"{identifier}: niedozwolona ścieżka multimediów.")
+    if qa:
+        if any(not groups[category] for category in enabled):
+            raise ValueError("Aktywna kategoria QA musi zawierać pytania.")
+        return catalog
     if len(groups["B"]) != QUESTION_COUNT or not all(groups.values()):
         raise ValueError("Katalog musi zachować 2128 pytań B i zawierać pozostałe kategorie teoretyczne.")
     for category in enabled:
@@ -247,10 +256,19 @@ def verify_local_packs(directory: Path, entries: dict[str, str], catalog: dict) 
     return len(installed_paths)
 
 
-def validate_release(data: bytes, sha: str) -> dict:
+def require_catalog_checksum(data: bytes, sha: str) -> None:
     if not SHA256.fullmatch(sha) or hashlib.sha256(data).hexdigest() != sha:
         raise ValueError("Suma katalogu różni się od zatwierdzonego SHA-256.")
+
+
+def validate_release(data: bytes, sha: str) -> dict:
+    require_catalog_checksum(data, sha)
     return read_catalog(data, source="VERIFIED_OFFICIAL")
+
+
+def validate_qa(data: bytes, sha: str) -> dict:
+    require_catalog_checksum(data, sha)
+    return read_catalog(data, source="VERIFIED_OFFICIAL", qa=True)
 
 
 def prepare(workbook: Path, source: Path, media_index: Path, destination: Path, *, check_packs: bool = False) -> None:
@@ -293,19 +311,22 @@ def main(argv=None):
     local.add_argument("--output-dir", required=True, type=Path)
     local.add_argument("--rights-confirmed", action="store_true", required=True)
     local.add_argument("--verify-local-packs", action="store_true", help="Sprawdź sumy i mapowania ZIP-ów obok SHA256SUMS")
-    validate = commands.add_parser("validate")
-    validate.add_argument("questions", type=Path)
-    validate.add_argument("--sha256", required=True)
+    for mode in ("validate", "validate-qa"):
+        validate = commands.add_parser(mode)
+        validate.add_argument("questions", type=Path)
+        validate.add_argument("--sha256", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
             prepare(args.xlsx, args.questions, args.sums, args.output_dir, check_packs=args.verify_local_packs)
         else:
-            catalog = validate_release(read_bounded(args.questions, MAX_BUNDLE_BYTES), args.sha256)
+            validator = validate_qa if args.command == "validate-qa" else validate_release
+            catalog = validator(read_bounded(args.questions, MAX_BUNDLE_BYTES), args.sha256)
             enabled = catalog.get("enabledCategories", ["B"])
             print(f"Zatwierdzony katalog: {len(catalog['questions'])} odrębnych pytań. Dostępne kategorie: {', '.join(enabled)}.")
     except (OSError, ValueError, TypeError, KeyError, BadZipFile) as error:
-        print(f"Nie można przygotować katalogu Play. {error}", file=sys.stderr)
+        target = "QA" if args.command == "validate-qa" else "Play"
+        print(f"Nie można przygotować katalogu {target}. {error}", file=sys.stderr)
         return 2
     return 0
 

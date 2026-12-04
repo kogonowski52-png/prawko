@@ -32,6 +32,7 @@ import pl.prawko.app.data.local.MIGRATION_7_8
 import pl.prawko.app.data.local.MIGRATION_8_9
 import pl.prawko.app.data.theory.MIGRATION_9_10
 import pl.prawko.app.data.local.PrawkoDatabase
+import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.local.installCatalog
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.QuestionAvailability
@@ -110,6 +111,39 @@ class RoomQuestionRepositoryTest {
             assertTrue(runCatching { database.installCatalog(changed, "6".repeat(64)) }.isFailure)
             assertEquals("2".repeat(64), database.questionDao().dataset(expanded.datasetVersion)?.payloadSha256)
             assertEquals(listOf("A", "B"), database.questionDao().observeCategorySummaries(DatasetSource.VERIFIED_OFFICIAL).first().map { it.category }.sorted())
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun qaCatalogCanDeactivateAndRestoreACategoryWithoutLosingItsFavorites() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(appContext, PrawkoDatabase::class.java).build()
+        try {
+            val original = demoCatalog()
+            val shared = original.questions.single().copy(categories = listOf("B", "C"))
+            val bundle = original.copy(
+                category = null,
+                source = DatasetSource.VERIFIED_OFFICIAL.name,
+                enabledCategories = setOf("B", "C"),
+                questions = listOf(shared),
+            )
+            val version = bundle.datasetVersion
+            val repository = RoomQuestionRepository(database.questionDao(), category = LicenseCategory.C)
+            val progress = RoomStudyProgressRepository(database, LicenseCategory.C)
+            assertTrue(database.installCatalog(bundle, HASH))
+            progress.setFavorite(version, shared.id, true)
+
+            val onlyB = bundle.copy(enabledCategories = setOf("B"))
+            val newHash = "2".repeat(64)
+            assertTrue(runCatching { database.installCatalog(onlyB, newHash) }.isFailure)
+            assertTrue(database.installCatalog(onlyB, newHash, reconcileActiveCategories = true))
+            assertNull(repository.activeDatasetVersion.first())
+            assertEquals(1, database.questionDao().questionCount(version))
+
+            assertTrue(database.installCatalog(bundle, HASH, reconcileActiveCategories = true))
+            assertEquals(version, repository.activeDatasetVersion.first())
+            assertTrue(progress.observeProgress(version).first().getValue(shared.id).isFavorite)
         } finally {
             database.close()
         }

@@ -1,19 +1,18 @@
 package pl.prawko.app.data.theory
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pl.prawko.app.data.createDatabaseFromSchema
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.signs.RoadSignsAssets
 import pl.prawko.app.domain.LicenseCategory
@@ -26,9 +25,10 @@ class TheoryProgressRepositoryTest {
     fun migrationFromNineKeepsHistoryAndCoursePersistsAcrossReopeningAndCategories() = runBlocking {
         val name = "DEMO-theory-${UUID.randomUUID()}.db"
         val file = context.getDatabasePath(name)
-        file.parentFile?.mkdirs()
         try {
-            createVersionNine(file.path)
+            createDatabaseFromSchema(file, version = 9) { database ->
+                database.execSQL("INSERT INTO road_sign_progress VALUES ('DEMO-A-7', NULL, 1, 0, 0, 0, 0, 0)")
+            }
             val content = TheoryContent(assets::open, RoadSignsAssets(assets))
             val summary = content.index().topics.single { it.id == "pierwszenstwo" }.lessons.single()
             val lesson = content.lesson(summary)
@@ -77,28 +77,5 @@ class TheoryProgressRepositoryTest {
             context.deleteDatabase(name)
         }
         Unit
-    }
-
-    private fun createVersionNine(path: String) {
-        val testAssets = InstrumentationRegistry.getInstrumentation().context.assets
-        val schema = testAssets.open("pl.prawko.app.data.local.PrawkoDatabase/9.json").bufferedReader().use { it.readText() }
-        val database = JSONObject(schema).getJSONObject("database")
-        SQLiteDatabase.openOrCreateDatabase(path, null).use { sql ->
-            val tables = database.getJSONArray("entities")
-            repeat(tables.length()) { offset ->
-                val table = tables.getJSONObject(offset)
-                val name = table.getString("tableName")
-                sql.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", name))
-                table.optJSONArray("indices")?.let { indexes ->
-                    repeat(indexes.length()) { index ->
-                        sql.execSQL(indexes.getJSONObject(index).getString("createSql").replace("\${TABLE_NAME}", name))
-                    }
-                }
-            }
-            val setup = database.getJSONArray("setupQueries")
-            repeat(setup.length()) { sql.execSQL(setup.getString(it)) }
-            sql.execSQL("INSERT INTO road_sign_progress VALUES ('DEMO-A-7', NULL, 1, 0, 0, 0, 0, 0)")
-            sql.version = 9
-        }
     }
 }

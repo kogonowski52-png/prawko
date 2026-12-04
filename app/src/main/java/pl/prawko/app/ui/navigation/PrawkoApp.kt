@@ -138,6 +138,7 @@ internal class PrawkoFeatures(
     val categorySummaries: (() -> Flow<List<CategorySummary>>)? = null,
     val roadSigns: RoadSignsFeature? = null,
     val theory: TheoryFeature? = null,
+    val isQa: Boolean = false,
 )
 
 private const val PremiumOfferRoute = "premium"
@@ -345,7 +346,10 @@ internal fun PrawkoApp(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            if (features.isDemo) CatalogModeBanner("DEMO · Dane syntetyczne")
+            when {
+                features.isQa -> CatalogModeBanner("Zdajko QA · Wersja testowa")
+                features.isDemo -> CatalogModeBanner("DEMO · Dane syntetyczne")
+            }
         },
         bottomBar = {
             if (railTab == null && preferences?.onboardingCompleted == true && tab != null) {
@@ -461,12 +465,13 @@ internal fun PrawkoApp(
                     )
                 }
                 composable(AppTab.SETTINGS.route) {
+                    val versionName = if (features.isQa) BuildConfig.VERSION_NAME else BuildConfig.VERSION_NAME.substringBefore('-')
                     SettingsDestination(
                         appearance = preferences.appearance,
                         onAppearanceChange = onAppearanceChange,
                         version = state.datasetVersion,
                         features = features,
-                        appVersion = "${BuildConfig.VERSION_NAME.substringBefore('-')} (${BuildConfig.VERSION_CODE})" +
+                        appVersion = "$versionName (${BuildConfig.VERSION_CODE})" +
                             if (features.catalogPreviewSettings != null) " · TEST" else "",
                         privacyUrl = BuildConfig.PLAY_PRIVACY_URL.ifEmpty { null },
                         onDownload = { navController.navigate(MediaDownloadRoute) },

@@ -16,6 +16,7 @@ internal suspend fun PrawkoDatabase.installCatalog(
     bundle: CatalogBundle,
     payloadSha256: String,
     activateDemo: Boolean = false,
+    reconcileActiveCategories: Boolean = false,
 ): Boolean = withTransaction {
     val dao = questionDao()
     val version = bundle.datasetVersion
@@ -36,10 +37,14 @@ internal suspend fun PrawkoDatabase.installCatalog(
         if (bundle.category != null || source != DatasetSource.VERIFIED_OFFICIAL || existing.source != source ||
             existing.sourceSha256 != bundle.sourceSha256
         ) throw CatalogVersionConflictException()
+        if (!reconcileActiveCategories && !bundle.enabledCategories.containsAll(dao.activeCategories(version))) {
+            throw CatalogVersionConflictException()
+        }
         dao.expandOfficialCatalog(bundle)
         dao.updateDataset(metadata)
     }
     if (source == DatasetSource.VERIFIED_OFFICIAL || activateDemo) {
+        if (reconcileActiveCategories) dao.removeDisabledCategories(version, bundle.enabledCategories)
         bundle.enabledCategories.forEach { dao.activateDataset(ActiveQuestionDatasetEntity(it, version)) }
     }
     true
@@ -47,7 +52,6 @@ internal suspend fun PrawkoDatabase.installCatalog(
 
 private suspend fun QuestionDao.expandOfficialCatalog(bundle: CatalogBundle) {
     val version = bundle.datasetVersion
-    if (!bundle.enabledCategories.containsAll(activeCategories(version))) throw CatalogVersionConflictException()
 
     val previous = questions(version).associateBy(QuestionEntity::id)
     val categories = categories(version).groupBy { it.questionId }
