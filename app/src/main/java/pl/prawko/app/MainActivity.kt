@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
                     mediaDownloader = container.mediaDownloader.takeIf { category == LicenseCategory.B },
                     premium = container.premium,
                     categorySummaries = if (BuildConfig.PRAWKO_DEMO) null else container::categorySummaries,
+                    theory = container.theory,
                     roadSigns = RoadSignsFeature(container.roadSigns, container.roadSignAssets::catalog, container.roadSignAssets::bitmap),
                 )
             }

@@ -231,9 +231,9 @@ abstract class StagePlayCatalog : DefaultTask() {
 
 val catalogFile = catalogPath?.let { rootProject.file(it).resolve("questions.json") }
 if (playRelease) {
+    val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
     val verifyPlayCatalog by tasks.registering(Exec::class) {
         val validator = rootProject.file("tools/prepare_play_catalog.py")
-        val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
         commandLine(python + listOf(validator.absolutePath, "validate", catalogFile?.absolutePath.orEmpty(), "--sha256", playCatalogSha))
         doFirst {
             require(rightsConfirmed == "true") { "Confirm distribution rights for the questions and hosted media before building a Play release." }
@@ -244,9 +244,14 @@ if (playRelease) {
             require(playVersionCode.get() in 1..2_100_000_000) { "Set -PprawkoPlayVersionCode to a new Play version code." }
         }
     }
-    // Reject packaging without the approved catalog, including builds with no asset source configured.
-    tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
+    val verifyTheoryCourse by tasks.registering(Exec::class) {
         dependsOn(verifyPlayCatalog)
+        val validator = rootProject.file("tools/theory_course.py")
+        commandLine(python + listOf(validator.absolutePath, "validate", "--questions", catalogFile?.absolutePath.orEmpty()))
+    }
+    // Reject packaging without the approved catalog and its validated theory material.
+    tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
+        dependsOn(verifyTheoryCourse)
     }
     if (catalogFile != null) {
         val stageCatalogAssets by tasks.registering(StagePlayCatalog::class) {

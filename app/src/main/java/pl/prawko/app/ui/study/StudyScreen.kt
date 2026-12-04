@@ -80,6 +80,9 @@ import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.media.QuestionMediaContent
 import pl.prawko.app.ui.signs.RoadSignsShortcut
+import pl.prawko.app.data.theory.TheoryContent
+import pl.prawko.app.ui.theory.TheoryAnswerExplanation
+import pl.prawko.app.ui.theory.TheoryShortcut
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
@@ -100,6 +103,10 @@ internal fun StudyScreen(
     onTraining: (() -> Unit)? = null,
     category: LicenseCategory = LicenseCategory.B,
     onSigns: (() -> Unit)? = null,
+    onTheory: (() -> Unit)? = null,
+    onTheoryTopics: (() -> Unit)? = null,
+    theory: TheoryContent? = null,
+    topicTitle: String? = null,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
@@ -125,7 +132,7 @@ internal fun StudyScreen(
             )
             StudyContent(
                 model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
-                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category, onSigns,
+                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category, onSigns, onTheory, onTheoryTopics, theory, topicTitle,
             )
         }
     }
@@ -147,6 +154,10 @@ private fun StudyContent(
     onTraining: (() -> Unit)?,
     category: LicenseCategory,
     onSigns: (() -> Unit)?,
+    onTheory: (() -> Unit)?,
+    onTheoryTopics: (() -> Unit)?,
+    theory: TheoryContent?,
+    topicTitle: String?,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
@@ -236,6 +247,7 @@ private fun StudyContent(
                     onNext = model::next,
                     onFavorite = { model.toggleFavorite(question) },
                     modifier = modifier,
+                    theory = theory,
                 )
             }
         }
@@ -274,6 +286,9 @@ private fun StudyContent(
             onTraining = onTraining,
             category = category,
             onSigns = onSigns,
+            onTheory = onTheory,
+            onTheoryTopics = onTheoryTopics,
+            topicTitle = topicTitle,
         )
     }
 }
@@ -307,6 +322,9 @@ private fun StudySetup(
     onTraining: (() -> Unit)? = null,
     category: LicenseCategory = LicenseCategory.B,
     onSigns: (() -> Unit)? = null,
+    onTheory: (() -> Unit)? = null,
+    onTheoryTopics: (() -> Unit)? = null,
+    topicTitle: String? = null,
 ) {
     val filters = state.filters
     val counts = remember(pool, state.progress) {
@@ -336,12 +354,14 @@ private fun StudySetup(
                 verticalArrangement = Arrangement.spacedBy(15.dp),
             ) {
                 val title = when {
+                    topicTitle != null -> "Nauka działami"
                     reviewExam -> "Powtórka błędów"
                     isDemo -> "Nauka DEMO"
                     else -> "Nauka pytań"
                 }
-                if (reviewExam) StudyHeader(title, onBack)
+                if (reviewExam || topicTitle != null) StudyHeader(title, onBack)
                 else ScreenTitle(title, description = "Kategoria ${category.name}")
+                if (topicTitle != null) Text("$topicTitle · kategoria ${category.name}", style = MaterialTheme.typography.titleMedium)
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -363,6 +383,11 @@ private fun StudySetup(
                     )
                 }
                 if (onSigns != null) RoadSignsShortcut(onSigns)
+                if (onTheory != null) TheoryShortcut(onTheory)
+                if (onTheoryTopics != null) {
+                    ActionTile("Nauka działami", PrawkoSymbol.LAYERS, onTheoryTopics, Modifier.fillMaxWidth(),
+                        "Rozwiązuj pytania z wybranego tematu.")
+                }
                 PrawkoSectionLabel("Wybierz zestaw")
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     StudySet.entries.chunked(columns).forEach { group ->
@@ -475,6 +500,7 @@ internal fun StudyQuestion(
     onFavorite: () -> Unit,
     modifier: Modifier,
     reviewLabel: String? = null,
+    theory: TheoryContent? = null,
 ) {
     val feedback = remember { BringIntoViewRequester() }
     val correct = question.answers.correctChoice
@@ -528,6 +554,7 @@ internal fun StudyQuestion(
                 if (state.checked) {
                     StudyFeedback(pickedCorrect, correct.label, Modifier.bringIntoViewRequester(feedback))
                     LaunchedEffect(Unit) { feedback.bringIntoView() }
+                    if (theory != null) TheoryAnswerExplanation(question, theory)
                 }
                 if (state.favoriteError) {
                     Text(

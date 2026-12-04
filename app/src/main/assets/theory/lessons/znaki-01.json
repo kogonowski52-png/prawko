@@ -1,0 +1,56 @@
+{
+  "id": "znaki-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 95 ust. 1–2, § 96 ust. 1 i 3 oraz § 98 ust. 6",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Światła na wlocie",
+      "body": "Czerwone oraz czerwone z żółtym zakazują wjazdu. Czerwone z żółtym zapowiada pojawienie się zielonego. Ciągłe żółte zapowiada czerwone i zasadniczo zakazuje wjazdu. Wyjątkiem jest sytuacja, w której zatrzymanie przed sygnalizatorem wymagałoby gwałtownego hamowania.",
+      "figure": {
+        "signId": "S-1",
+        "caption": "S-1 · Światła na wlocie"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Zatrzymanie przed strzałką",
+      "body": "Przy czerwonym i dodatkowej zielonej strzałce S-2 zatrzymaj się przed sygnalizatorem. Możesz skręcić zgodnie ze strzałką w najbliższą jezdnię, jeśli nie utrudnisz ruchu innym uczestnikom.",
+      "figure": {
+        "signId": "S-2",
+        "caption": "S-2 · Zatrzymanie przed strzałką"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Żółte światło miga",
+      "body": "Na wlocie sygnalizator pokazuje migający żółty. Zachowaj szczególną ostrożność. Miganie ostrzega o niebezpieczeństwie lub utrudnieniu. Sygnał zapowiadający czerwone w zwykłym cyklu S-1 to żółte światło ciągłe."
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Jak zaczniesz skręt w prawo na zielonej strzałce przy czerwonym?",
+      "options": [
+        "Zatrzymam się przed sygnalizatorem",
+        "Skręcę bez zatrzymania, jeśli jezdnia jest pusta"
+      ],
+      "answer": 0,
+      "section": 1,
+      "feedback": "Zatrzymanie jest jednym z warunków skrętu przy S-2."
+    },
+    {
+      "prompt": "Co oznacza migające żółte światło?",
+      "options": [
+        "Zapowiedź czerwonego w zwykłym cyklu",
+        "Ostrzeżenie o niebezpieczeństwie lub utrudnieniu"
+      ],
+      "answer": 1,
+      "section": 2,
+      "feedback": "Migający żółty wymaga szczególnej ostrożności."
+    }
+  ]
+}

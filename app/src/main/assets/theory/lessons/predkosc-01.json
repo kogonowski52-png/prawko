@@ -1,0 +1,56 @@
+{
+  "id": "predkosc-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 27 ust. 1, 2 i 4",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Ograniczenie prędkości",
+      "body": "Liczba na B-33 oznacza dopuszczalną prędkość w kilometrach na godzinę. Znak zakazuje jej przekraczania.",
+      "figure": {
+        "signId": "B-33",
+        "caption": "B-33 · Ograniczenie prędkości"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Koniec ograniczenia prędkości",
+      "body": "B-34 odwołuje ograniczenie wprowadzone B-33. Po jego minięciu określ dopuszczalną prędkość z uwzględnieniem przepisów i dalszego oznakowania.",
+      "figure": {
+        "signId": "B-34",
+        "caption": "B-34 · Koniec ograniczenia prędkości"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Tymczasowe 40",
+      "body": "Przy pracach drogowych stoi B-33 z liczbą 40. Na odcinku obowiązywania znaku nie przekraczaj 40 km/h. Dobierz niższą prędkość, gdy zwężenie i warunki tego wymagają."
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Co oznacza liczba 40 na B-33?",
+      "options": [
+        "Zalecaną prędkość 40 km/h",
+        "Zakaz przekraczania 40 km/h"
+      ],
+      "answer": 1,
+      "section": 0,
+      "feedback": "Liczba na B-33 określa limit w km/h."
+    },
+    {
+      "prompt": "Który znak odwołuje ograniczenie wprowadzone przez B-33?",
+      "options": [
+        "B-34",
+        "B-36"
+      ],
+      "answer": 0,
+      "section": 1,
+      "feedback": "B-34 odwołuje limit wprowadzony przez B-33."
+    }
+  ]
+}

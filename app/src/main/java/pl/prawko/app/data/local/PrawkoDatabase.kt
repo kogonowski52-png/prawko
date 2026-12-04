@@ -6,6 +6,9 @@ import pl.prawko.app.data.signs.RoadSignProgressEntity
 import pl.prawko.app.data.signs.RoadSignQuizEntity
 import pl.prawko.app.data.signs.RoadSignQuizItemEntity
 import pl.prawko.app.data.signs.RoadSignsDao
+import pl.prawko.app.data.theory.TheoryAttempt
+import pl.prawko.app.data.theory.TheoryProgress
+import pl.prawko.app.data.theory.TheoryProgressDao
 
 @Database(
     entities = [
@@ -26,8 +29,10 @@ import pl.prawko.app.data.signs.RoadSignsDao
         RoadSignProgressEntity::class,
         RoadSignQuizEntity::class,
         RoadSignQuizItemEntity::class,
+        TheoryProgress::class,
+        TheoryAttempt::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 internal abstract class PrawkoDatabase : RoomDatabase() {
@@ -35,5 +40,6 @@ internal abstract class PrawkoDatabase : RoomDatabase() {
     abstract fun studyProgressDao(): StudyProgressDao
     abstract fun studyReviewDao(): StudyReviewDao
     abstract fun examAttemptDao(): ExamAttemptDao
+    abstract fun theoryProgressDao(): TheoryProgressDao
     abstract fun roadSignsDao(): RoadSignsDao
 }

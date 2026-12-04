@@ -47,6 +47,9 @@ import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.data.premium.PremiumServices
 import pl.prawko.app.data.signs.RoadSignsAssets
 import pl.prawko.app.data.signs.RoadSignsRepository
+import pl.prawko.app.data.theory.TheoryContent
+import pl.prawko.app.data.theory.TheoryFeature
+import pl.prawko.app.data.theory.TheoryProgressRepository
 import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.premium.BillingRepository
 import pl.prawko.app.domain.premium.BillingStatus
@@ -130,6 +133,29 @@ class PrawkoNavigationTest {
         }
         compose.onNodeWithText("Ustawienia").performClick()
         awaitText("Zdajko Premium").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun theoryOpensFromStartAndStudyAlongsideSignsAndDriverCenter() {
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val signs = RoadSignsFeature(RoadSignsRepository(database), { null }, { error("No sign assets for this route test") })
+        val theory = TheoryFeature(TheoryContent(assets::open, RoadSignsAssets(assets)), TheoryProgressRepository({ database }))
+        val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
+        showApp(UserPreferences(onboardingCompleted = true), driverCenter = driverCenter, roadSigns = signs, theory = theory)
+
+        revealBySwiping("Kurs teorii").performClick()
+        awaitText("Ukończone lekcje · 0 z 8").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        revealBySwiping("Centrum kierowcy", towardTop = true).performClick()
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
+        compose.onNodeWithText("Nauka").performClick()
+        revealBySwiping("Znaki drogowe").performClick()
+        awaitText("Katalog znaków w przygotowaniu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        revealBySwiping("Kurs teorii").performClick()
+        awaitText("Ukończone lekcje · 0 z 8").assertIsDisplayed()
+        awaitText("Nauka działami").performClick()
+        awaitText("Do ćwiczeń potrzebny jest katalog pytań kategorii B.").assertIsDisplayed()
     }
 
     @Test
@@ -396,6 +422,7 @@ class PrawkoNavigationTest {
         driverCenter: DriverCenterFeature? = null,
         categorySelector: Boolean = false,
         roadSigns: RoadSignsFeature? = null,
+        theory: TheoryFeature? = null,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -422,6 +449,7 @@ class PrawkoNavigationTest {
                 { flowOf(listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0))) }
             } else null,
             roadSigns = roadSigns,
+            theory = theory,
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {

@@ -1,0 +1,432 @@
+{
+  "schemaVersion": 1,
+  "version": "pl-pilot-2026-12-04",
+  "sources": [
+    {
+      "id": "znaki-2019-2310",
+      "title": "Rozporządzenie w sprawie znaków i sygnałów drogowych",
+      "url": "https://eli.gov.pl/eli/DU/2019/2310/ogl",
+      "pdfs": [
+        {
+          "file": "DzU_2019_2310.pdf",
+          "sha256": "c9972e947cf244c13e1d56bb0c2a97a4d248a8066021ae0fbece1441ec710a9d"
+        },
+        {
+          "file": "DzU_2021_2065.pdf",
+          "sha256": "f1cdfe6e1ab0eff45ad46014dddedb167d2e7b2bf92a555fea73fe4d5b21e772"
+        },
+        {
+          "file": "DzU_2021_433.pdf",
+          "sha256": "bcf1b019c5cef4f6b205cbbdc867eec1eb6763cd1937fbd5369e4232a43e5764"
+        },
+        {
+          "file": "DzU_2022_2372.pdf",
+          "sha256": "bd29ae2368f592cba38cabdde53cacd3a63b0b42170953ff9ad4c4fbba7dfc3e"
+        },
+        {
+          "file": "DzU_2026_133.pdf",
+          "sha256": "6c7343fd63ec1664dce4f5f4f390a164cf8ab138b69e52d6439aa8a0c03976ad"
+        }
+      ]
+    }
+  ],
+  "topics": [
+    {
+      "id": "podstawy",
+      "title": "Podstawowe przepisy ruchu drogowego",
+      "description": "Wjazd na drogę jednokierunkową",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "podstawy-01",
+          "title": "Wjazd na drogę jednokierunkową",
+          "intro": "Rozpoznaj właściwą stronę wjazdu i odczytaj zakres zakazu.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "pierwszenstwo",
+      "title": "Pierwszeństwo przejazdu",
+      "description": "STOP i ustąp pierwszeństwa",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "pierwszenstwo-01",
+          "title": "STOP i ustąp pierwszeństwa",
+          "intro": "Rozróżnij obowiązek zatrzymania i miejsce, w którym wykonasz ten manewr.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "skrzyzowania",
+      "title": "Skrzyżowania i ronda",
+      "description": "Rondo z C-12 i A-7",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "skrzyzowania-01",
+          "title": "Rondo z C-12 i A-7",
+          "intro": "Odczytaj parę znaków przed wjazdem na skrzyżowanie o ruchu okrężnym.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "znaki",
+      "title": "Znaki i sygnały drogowe",
+      "description": "Sygnały S-1 i skręt warunkowy",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "znaki-01",
+          "title": "Sygnały S-1 i skręt warunkowy",
+          "intro": "Rozróżnij żółte światło ciągłe, migający żółty i warunkową zieloną strzałkę.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "predkosc",
+      "title": "Ograniczenia prędkości",
+      "description": "Prędkość wskazana na znaku",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "predkosc-01",
+          "title": "Prędkość wskazana na znaku",
+          "intro": "Odczytaj limit i rozpoznaj znak, który go odwołuje.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "manewry",
+      "title": "Manewry, wyprzedzanie i omijanie",
+      "description": "Pojedyncza i podwójna linia ciągła",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "manewry-01",
+          "title": "Pojedyncza i podwójna linia ciągła",
+          "intro": "Rozróżnij kierunki pasów oddzielanych przez P-2 i P-4.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "postoj",
+      "title": "Zatrzymanie i postój",
+      "description": "Zakazy B-35 i B-36",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "postoj-01",
+          "title": "Zakazy B-35 i B-36",
+          "intro": "Rozróżnij zakres obu znaków i zatrzymanie wynikające z warunków ruchu.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "uczestnicy",
+      "title": "Piesi, rowerzyści i inni uczestnicy ruchu",
+      "description": "Przejście i przejazd na znakach D-6",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "uczestnicy-01",
+          "title": "Przejście i przejazd na znakach D-6",
+          "intro": "Rozpoznaj miejsca przeznaczone dla pieszych i rowerzystów.",
+          "revision": 1,
+          "status": "VERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "bezpieczenstwo",
+      "title": "Bezpieczeństwo i trudne warunki",
+      "description": "Technika jazdy przy ograniczonej przyczepności",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "bezpieczenstwo-01",
+          "title": "Technika jazdy przy ograniczonej przyczepności",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "pierwsza-pomoc",
+      "title": "Pierwsza pomoc",
+      "description": "Ocena miejsca i wezwanie pomocy",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "pierwsza-pomoc-01",
+          "title": "Ocena miejsca i wezwanie pomocy",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "pojazd",
+      "title": "Budowa i wyposażenie pojazdu",
+      "description": "Kontrola wyposażenia przed jazdą",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "pojazd-01",
+          "title": "Kontrola wyposażenia przed jazdą",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "obowiazki",
+      "title": "Obowiązki kierowcy",
+      "description": "Dokumenty i obowiązki po zdarzeniu",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A",
+        "B1",
+        "B",
+        "C1",
+        "C",
+        "D1",
+        "D",
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "obowiazki-01",
+          "title": "Dokumenty i obowiązki po zdarzeniu",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "motocykle",
+      "title": "Motocykle i motorowery",
+      "description": "Przygotowanie do jazdy jednośladem",
+      "categories": [
+        "AM",
+        "A1",
+        "A2",
+        "A"
+      ],
+      "lessons": [
+        {
+          "id": "motocykle-01",
+          "title": "Przygotowanie do jazdy jednośladem",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "ciezarowe",
+      "title": "Pojazdy ciężarowe",
+      "description": "Ładunek i ograniczenia pojazdu",
+      "categories": [
+        "C1",
+        "C"
+      ],
+      "lessons": [
+        {
+          "id": "ciezarowe-01",
+          "title": "Ładunek i ograniczenia pojazdu",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "autobusy",
+      "title": "Autobusy",
+      "description": "Bezpieczeństwo przewożonych pasażerów",
+      "categories": [
+        "D1",
+        "D"
+      ],
+      "lessons": [
+        {
+          "id": "autobusy-01",
+          "title": "Bezpieczeństwo przewożonych pasażerów",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "ciagniki",
+      "title": "Ciągniki rolnicze",
+      "description": "Przygotowanie ciągnika z przyczepą",
+      "categories": [
+        "T"
+      ],
+      "lessons": [
+        {
+          "id": "ciagniki-01",
+          "title": "Przygotowanie ciągnika z przyczepą",
+          "intro": "Materiał wymaga sprawdzenia i uzupełnienia źródeł.",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED"
+        }
+      ]
+    }
+  ]
+}

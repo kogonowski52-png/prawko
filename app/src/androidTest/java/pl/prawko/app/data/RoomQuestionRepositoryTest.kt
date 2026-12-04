@@ -30,6 +30,7 @@ import pl.prawko.app.data.local.MIGRATION_5_6
 import pl.prawko.app.data.local.MIGRATION_6_7
 import pl.prawko.app.data.local.MIGRATION_7_8
 import pl.prawko.app.data.local.MIGRATION_8_9
+import pl.prawko.app.data.theory.MIGRATION_9_10
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.installCatalog
 import pl.prawko.app.domain.LicenseCategory
@@ -166,7 +167,7 @@ class RoomQuestionRepositoryTest {
         try {
             withContext(Dispatchers.IO) { createLegacyDatabase(name) }
             val migrated = Room.databaseBuilder(appContext, PrawkoDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
             try {
                 val dao = migrated.questionDao()
