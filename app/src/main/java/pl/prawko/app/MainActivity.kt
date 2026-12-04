@@ -107,6 +107,8 @@ class MainActivity : ComponentActivity() {
                             onExamModeChange = viewModel::setExamMode,
                             onStudyGoalChange = viewModel::setStudyGoal,
                             onPremiumPlanChange = viewModel::setPremiumPlan,
+                            onStudySpeechRateChange = viewModel::setStudySpeechRate,
+                            onAutomaticStudySpeechChange = viewModel::setAutomaticStudySpeech,
                             onErrorShown = {
                                 studyCategory = null
                                 viewModel.clearError()

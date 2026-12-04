@@ -43,6 +43,7 @@ internal fun AnswerChoices(
     onSelect: (AnswerChoice) -> Unit,
     modifier: Modifier = Modifier,
     checked: Boolean = false,
+    spacious: Boolean = false,
 ) {
     val shortAnswers = answers is QuestionAnswers.YesNo
     BoxWithConstraints(modifier.fillMaxWidth().selectableGroup()) {
@@ -56,6 +57,7 @@ internal fun AnswerChoices(
                 enabled = enabled,
                 onClick = { onSelect(choice) },
                 modifier = size,
+                spacious = spacious,
             )
         }
         if (shortAnswers && maxWidth >= 286.dp && LocalDensity.current.fontScale <= 1.45f) {
@@ -80,6 +82,7 @@ private fun AnswerTile(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
+    spacious: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
@@ -117,7 +120,8 @@ private fun AnswerTile(
         border = BorderStroke(if (selected || correct) 2.dp else 1.dp, if (selected || correct) tint else colors.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.heightIn(min = if (spacious) 64.dp else 56.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

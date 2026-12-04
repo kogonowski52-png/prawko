@@ -3,6 +3,7 @@ package pl.prawko.app.ui.theory
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,22 +12,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -94,7 +101,10 @@ internal fun TheorySourceLink(citation: TheoryCitation) {
 
 @Composable
 internal fun TheoryIllustration(figure: TheoryFigure, content: TheoryContent) {
-    val result by produceState<Result<Bitmap>?>(null, figure, content) { value = theoryLoad { content.illustration(figure) } }
+    val result by produceState<Result<Bitmap>?>(null, figure, content) {
+        value = theoryLoad { content.illustration(figure) }
+            .onFailure { Log.w("PrawkoTheory", "Nie można wyświetlić znaku ${figure.signId}.", it) }
+    }
     val bitmap = result?.getOrNull()
     if (bitmap != null) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -111,26 +121,42 @@ internal fun TheoryIllustration(figure: TheoryFigure, content: TheoryContent) {
 }
 
 @Composable
-internal fun TheoryAnswerExplanation(question: Question, content: TheoryContent) {
-    // The caller enters this composition only after a study answer is saved.
-    val explanation by produceState<TheoryExplanation?>(null, question, content) {
-        value = theoryLoad {
-            val materials = content.questions()
-            withContext(Dispatchers.Default) { materials.explanation(question) }
-        }.getOrNull()
+internal fun TheoryAnswerExplanation(question: Question, content: TheoryContent?) {
+    var expanded by rememberSaveable(question.id, question.datasetVersion) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Zwiń wyjaśnienie" else "Dlaczego taka odpowiedź?")
     }
-    explanation?.let { item ->
-        ContentCard {
-            Text("Wyjaśnienie odpowiedzi", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            val correct = question.answers.correctChoice
-            Text("Poprawna odpowiedź · ${question.answers.textFor(correct)}", style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary)
-            Text(item.body, style = MaterialTheme.typography.bodyLarge)
-            Text("Zapamiętaj", style = MaterialTheme.typography.titleSmall)
-            Text(item.rule, style = MaterialTheme.typography.bodyMedium)
-            item.figure?.let { TheoryIllustration(it, content) }
-            TheorySourceLink(item.citation)
+    if (expanded) {
+        val result by produceState<Result<TheoryExplanation?>?>(null, question, content) {
+            value = theoryLoad {
+                val materials = content?.questions()
+                withContext(Dispatchers.Default) { materials?.explanation(question) }
+            }
         }
+        val reveal = remember { BringIntoViewRequester() }
+        val loaded = result
+        ContentCard(Modifier.bringIntoViewRequester(reveal)) {
+            Text("Wyjaśnienie odpowiedzi", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            val announcement = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            val item = loaded?.getOrNull()
+            when {
+                loaded == null -> Text("Wczytywanie wyjaśnienia…", announcement)
+                loaded.isFailure -> Text("Nie udało się odczytać wyjaśnienia.", announcement)
+                item == null -> Text("Do tego pytania nie ma jeszcze zweryfikowanego wyjaśnienia.", announcement)
+                else -> {
+                    val correct = question.answers.correctChoice
+                    Text("Poprawna odpowiedź · ${question.answers.textFor(correct)}", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text(item.body, style = MaterialTheme.typography.bodyLarge)
+                    Text("Zasada", style = MaterialTheme.typography.titleSmall)
+                    Text(item.rule, style = MaterialTheme.typography.bodyMedium)
+                    if (content != null) item.figure?.let { TheoryIllustration(it, content) }
+                    Text("Podstawa prawna", style = MaterialTheme.typography.titleSmall)
+                    TheorySourceLink(item.citation)
+                }
+            }
+        }
+        LaunchedEffect(reveal, loaded != null) { reveal.bringIntoView() }
     }
 }
 

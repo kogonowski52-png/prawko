@@ -96,6 +96,8 @@ class RunningExamTest {
             }
             compose.onNodeWithText(questions.getValue(id).prompt).assertIsDisplayed()
             compose.onNodeWithContentDescription("Odpowiedzi za 00:20").assertIsDisplayed()
+            compose.onNodeWithText("Dlaczego taka odpowiedź?").assertDoesNotExist()
+            compose.onNodeWithText("Odczytaj pytanie").assertDoesNotExist()
         }
     }
 

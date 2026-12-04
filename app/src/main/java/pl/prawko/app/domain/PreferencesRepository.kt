@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.Flow
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.PremiumPlanSettings
+import pl.prawko.app.domain.study.StudySpeechRate
+import pl.prawko.app.domain.study.StudySpeechSettings
 
 enum class Appearance {
     SYSTEM,
@@ -18,6 +20,7 @@ data class UserPreferences(
     val studyGoal: StudyGoal = StudyGoal.STANDARD,
     val premiumPlan: PremiumPlanSettings = PremiumPlanSettings(),
     val category: LicenseCategory = LicenseCategory.B,
+    val studySpeech: StudySpeechSettings = StudySpeechSettings(),
 )
 
 interface PreferencesRepository {
@@ -34,4 +37,8 @@ interface PreferencesRepository {
     suspend fun setStudyGoal(goal: StudyGoal)
 
     suspend fun setPremiumPlan(plan: PremiumPlanSettings)
+
+    suspend fun setStudySpeechRate(rate: StudySpeechRate)
+
+    suspend fun setAutomaticStudySpeech(enabled: Boolean)
 }

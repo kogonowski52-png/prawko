@@ -42,6 +42,7 @@ import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.study.StudyScreen
 import pl.prawko.app.ui.signs.RoadSignsShortcut
 import pl.prawko.app.ui.study.StudyCollection
+import pl.prawko.app.ui.study.StudySpeechControlsConfig
 
 private sealed interface StudyCatalog {
     data object Loading : StudyCatalog
@@ -66,6 +67,7 @@ internal fun StudyDestination(
     onTheory: (() -> Unit)? = null,
     onTheoryTopics: (() -> Unit)? = null,
     topic: TheoryTopic? = null,
+    speech: StudySpeechControlsConfig? = null,
 ) {
     if (datasetVersion == null) {
         StudyMessage(
@@ -146,6 +148,7 @@ internal fun StudyDestination(
                     onSigns = onSigns,
                     onTheory = onTheory,
                     onTheoryTopics = onTheoryTopics,
+                    speech = speech,
                 )
             }
         }
@@ -184,6 +187,7 @@ private fun StudyMessage(
 internal fun TopicStudyDestination(
     datasetVersion: String?, features: PrawkoFeatures, category: LicenseCategory, id: String,
     onBack: () -> Unit, onStats: () -> Unit,
+    speech: StudySpeechControlsConfig? = null,
 ) {
     val result by produceState<Result<TheoryTopic>?>(null, features.theory, category, id) {
         value = theoryLoad {
@@ -192,5 +196,5 @@ internal fun TopicStudyDestination(
     }
     val loaded = result ?: return TheoryLoading("Nauka działami", onBack)
     val topic = loaded.getOrNull() ?: return StudyMessage("Dział niedostępny", "Wybierz inny dział dla tej kategorii.", onBack)
-    StudyDestination(datasetVersion, features, onBack, onStats, category = category, topic = topic)
+    StudyDestination(datasetVersion, features, onBack, onStats, category = category, topic = topic, speech = speech)
 }

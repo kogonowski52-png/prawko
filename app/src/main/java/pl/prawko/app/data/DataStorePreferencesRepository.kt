@@ -22,6 +22,8 @@ import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.MaxStudyQuestions
 import pl.prawko.app.domain.study.PremiumPlanSettings
 import pl.prawko.app.domain.study.StudyGoal
+import pl.prawko.app.domain.study.StudySpeechRate
+import pl.prawko.app.domain.study.StudySpeechSettings
 
 internal val Context.prawkoPreferences by preferencesDataStore(name = "prawko_preferences")
 
@@ -58,6 +60,10 @@ internal class DataStorePreferencesRepository(
                     count = stored[category.customCount()]?.coerceIn(1, MaxStudyQuestions) ?: 40,
                     newPercent = stored[category.customShare()]?.coerceIn(0, 100) ?: 50,
                 ),
+                studySpeech = StudySpeechSettings(
+                    StudySpeechRate.entries.firstOrNull { it.name == stored[SpeechRate] } ?: StudySpeechRate.NORMAL,
+                    stored[AutomaticSpeech] ?: false,
+                ),
             )
         }
 
@@ -91,6 +97,14 @@ internal class DataStorePreferencesRepository(
         }
     }
 
+    override suspend fun setStudySpeechRate(rate: StudySpeechRate) {
+        dataStore.edit { it[SpeechRate] = rate.name }
+    }
+
+    override suspend fun setAutomaticStudySpeech(enabled: Boolean) {
+        dataStore.edit { it[AutomaticSpeech] = enabled }
+    }
+
     private fun Preferences.activeCategory() = LicenseCategory.entries.firstOrNull { it.name == this[ActiveCategory] }
         ?: LicenseCategory.B
 
@@ -105,5 +119,7 @@ internal class DataStorePreferencesRepository(
         val ActiveCategory = stringPreferencesKey("active_category")
         val OnboardingCompleted = booleanPreferencesKey("onboarding_completed")
         val AppearanceMode = stringPreferencesKey("appearance")
+        val SpeechRate = stringPreferencesKey("study_speech_rate")
+        val AutomaticSpeech = booleanPreferencesKey("study_speech_automatic")
     }
 }

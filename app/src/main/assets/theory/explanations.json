@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "pl-pilot-2026-12-04",
+  "version": "pl-pilot-2026-12-04-2",
   "entries": [
     {
       "questionId": "599",
@@ -128,6 +128,22 @@
       "figure": {
         "signId": "S-1",
         "caption": "S-1 · sygnalizator z sygnałami do kierowania ruchem"
+      }
+    },
+    {
+      "questionId": "13623",
+      "questionDigest": "bb2e4af9e8fb1394a0614baefc6640cc2d0193dc2bc9d2bf9a0254120d348134",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 78 ust. 5 i § 98 ust. 5",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Migające czerwone światło lub dwa czerwone światła migające na przemian oznaczają zakaz wjazdu za urządzenie, które je nadaje. Przy przejeździe bez zapór i półzapór krzyż św. Andrzeja wskazuje miejsce zatrzymania w związku z ruchem pojazdów szynowych.",
+      "rule": "Przed torami zwracaj uwagę na sygnały. Migające czerwone światło oznacza zakaz wjazdu za sygnalizator.",
+      "figure": {
+        "signId": "G-3",
+        "caption": "G-3 · krzyż św. Andrzeja przy przejeździe jednotorowym"
       }
     }
   ]
