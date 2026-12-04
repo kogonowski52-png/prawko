@@ -63,6 +63,12 @@ Zrzuty wykonano na emulatorze. Quiz pokazuje urzędową grafikę A-7. Termin WOR
 
 ## Testy lokalne
 
+Kompilacje `assembleDebug` i `assembleRelease` oraz oba zadania Android Lint zakończyły się powodzeniem. Wariant debug używał lokalnego podglądu katalogu. Wariant release miał pakiet `pl.prawko.app`, `targetSdk` 36 i zweryfikowany katalog. Lint release zgłosił jedno ostrzeżenie o nieużywanym `app_name`. W testach JVM debug zaliczono 93 przypadki, a jeden test wymagający katalogu w kompilacji Play został pominięty. Wariant release zaliczył wszystkie 94 testy JVM. Python zaliczył 41 testów. Walidator znaków sprawdził 380 oznaczeń, 380 grafik, 13 grup i sumy pięciu źródłowych plików PDF.
+
+W kilku przebiegach na emulatorze Android 15 zaliczono 51 z 51 testów instrumentowanych wariantu podglądu. Sprawdzono wspólną nawigację, oba nowe moduły, zapis i migracje danych, pełną sesję inteligentnych powtórek, egzamin, historię, ulubione, dostęp do Treningu PRO z testowym repozytorium Premium oraz pobieranie, pamięć podręczną i odtwarzanie multimediów. Testy układu objęły szerokości 320, 600 i 960 dp. Po przekroczeniu limitu czasu całej serii uruchamiano scenariusze w mniejszych grupach. Próby zakupu i przywrócenia dostępu na koncie Google Play należą do testu na telefonie.
+
+Scenariusz inteligentnych powtórek po zmianie przewijania testowego na gesty użytkownika przeszedł na emulatorze. W innym przebiegu AndroidX zgłosił błąd cyklu życia podczas zamykania aktywności testowej. Sprawdzenie wznawiania na Samsungu znajduje się na liście prób przed wydaniem.
+
 ```powershell
 py -3 .\tools\road_signs_catalog.py validate --directory .\app\src\main\assets\road-signs
 py -3 -m unittest discover -s tools/tests -v
@@ -75,7 +81,7 @@ Kompilacja `release` używa ustawień istniejącego wydania Play, zatwierdzonego
 ## Przed wydaniem na Samsungu
 
 1. Na urządzeniu testowym z wcześniejszą wersją zapisz wynik WORD, odpowiedź, ulubione pytanie i znak, cel planu oraz rozpoczęty quiz znaków. Zapisz stan Premium konta testowego, jeśli weryfikator i konto są skonfigurowane.
-2. Zainstaluj aktualizację nad poprzednią wersją. Pakiet i podpis obu kompilacji muszą być zgodne. Po uruchomieniu porównaj wcześniejszy stan, wznów quiz oraz uruchom inteligentną powtórkę i trening PRO.
+2. Zainstaluj aktualizację nad poprzednią wersją. Pakiet i podpis obu kompilacji muszą być zgodne. Po uruchomieniu porównaj wcześniejszy stan, wznów quiz i uruchom trening PRO. W dziennej sesji inteligentnych powtórek wybierz odpowiedź, wróć do planu, wznów sesję i dokończ ją. Powtórz wejście do sesji z blokadą i odblokowaniem telefonu po wybraniu „Wznów dzisiejszą naukę”.
 3. Na ekranie Start otwórz Znaki i Centrum. W zakładce Nauka sprawdź galerię znaków, wszystkie tryby quizu i historię quizów. Powtórz sprawdzenie grafiki i quizu ze zwiększoną czcionką, TalkBack i w trybie samolotowym.
 4. Otwórz PKK, PKZ, zapisy do WORD oraz status i uprawnienia. Sprawdź usługi w zwykłej sieci i potwierdź aktualność procedur. Sprawdź relacje aktów i przepisy przejściowe w ELI, zwłaszcza dla oznaczeń zmienionych nowelizacją z 2026 r. Weryfikacja online z chmury zwracała HTTP 403. [Gov.pl — prawo jazdy](https://www.gov.pl/web/gov/uzyskaj-prawo-jazdy) · [Info‑Kierowca](https://info-kierowca.pl/) · [mObywatel](https://info.mobywatel.gov.pl/uslugi/uprawnienia-kierowcy) · [ELI — znaki](https://eli.gov.pl/eli/DU/2026/133/ogl)
 5. Zapisz testowy termin w **Mój egzamin**, dopisz i zaznacz zadanie. Sprawdź odczyt offline, odmowę zgody na powiadomienia i włączenie przypomnień. Dla terminu w tym samym dniu odczekaj do zaplanowanego okna. Sprawdź, czy powiadomienie otwiera termin, także po restarcie i zmianie strefy telefonu.
