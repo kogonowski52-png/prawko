@@ -188,7 +188,10 @@ if (qaMode) {
         variant.enable = false
     }
     androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
-        variant.outputs.forEach { it.versionName.set("1.7.0-QA") }
+        variant.outputs.forEach { output ->
+            output.versionCode.set(2)
+            output.versionName.set("1.7.0-QA")
+        }
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.LicenseCategory
+import pl.prawko.app.domain.availableQaCategories
 import pl.prawko.app.ui.components.IconTile
 import pl.prawko.app.ui.components.ProgressTrack
 import pl.prawko.app.ui.components.PrawkoIcon
@@ -46,7 +48,19 @@ import pl.prawko.app.ui.study.StudyHeader
 import pl.prawko.app.ui.study.questionCount
 import pl.prawko.app.ui.theme.PrawkoTheme
 
-private data class CategoryOption(val category: LicenseCategory, val vehicles: String)
+private data class CategoryOption(
+    val category: LicenseCategory,
+    val vehicles: String,
+    val icon: PrawkoSymbol? = null,
+)
+
+private val QaCategoryOptions = listOf(
+    CategoryOption(LicenseCategory.A, "Motocykle", PrawkoSymbol.MOTORCYCLE),
+    CategoryOption(LicenseCategory.B, "Samochody osobowe", PrawkoSymbol.CAR),
+    CategoryOption(LicenseCategory.C, "Samochody ciężarowe", PrawkoSymbol.TRUCK),
+    CategoryOption(LicenseCategory.D, "Autobusy", PrawkoSymbol.BUS),
+    CategoryOption(LicenseCategory.T, "Ciągniki rolnicze", PrawkoSymbol.TRACTOR),
+).associateBy { it.category.name }
 
 private val CategoryGroups = listOf(
     "Motorowery i motocykle" to listOf(
@@ -74,6 +88,7 @@ private val CategoryGroups = listOf(
 internal fun CategoryDestination(
     active: LicenseCategory,
     observeSummaries: () -> Flow<List<CategorySummary>>,
+    qaPicker: Boolean,
     onSelect: (LicenseCategory) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -87,13 +102,14 @@ internal fun CategoryDestination(
             value = ProgressLoad.Failed
         }
     }
-    CategoryScreen(active, state, onSelect, onBack, onRetry = { retry++ })
+    CategoryScreen(active, state, qaPicker, onSelect, onBack, onRetry = { retry++ })
 }
 
 @Composable
 private fun CategoryScreen(
     active: LicenseCategory,
     state: ProgressLoad<List<CategorySummary>>,
+    qaPicker: Boolean,
     onSelect: (LicenseCategory) -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -102,7 +118,8 @@ private fun CategoryScreen(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val columns = if (maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.4f) 2 else 1
         LazyColumn(
-            Modifier.widthIn(max = 920.dp).fillMaxWidth().selectableGroup().testTag("driving-categories"),
+            Modifier.widthIn(max = if (qaPicker) 560.dp else 920.dp).fillMaxWidth()
+                .selectableGroup().testTag("driving-categories"),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -110,7 +127,16 @@ private fun CategoryScreen(
             when (state) {
                 ProgressLoad.Loading -> item("loading") { LearningLoading() }
                 ProgressLoad.Failed -> item("error") { LearningMessage("Nie udało się odczytać dostępnych kategorii.", onRetry) }
-                is ProgressLoad.Ready -> for ((group, options) in CategoryGroups) {
+                is ProgressLoad.Ready -> if (qaPicker) {
+                    val available = state.data.availableQaCategories()
+                    if (available.isEmpty()) {
+                        item("empty") { LearningMessage("Brak dostępnych kategorii w zainstalowanym katalogu.") }
+                    }
+                    items(available, key = CategorySummary::category) { summary ->
+                        val option = QaCategoryOptions.getValue(summary.category)
+                        CategoryCard(option, summary, active == option.category, { onSelect(option.category) }, Modifier.fillMaxWidth())
+                    }
+                } else for ((group, options) in CategoryGroups) {
                     item(group) { PrawkoSectionLabel(group, Modifier.padding(top = 8.dp)) }
                     options.chunked(columns).forEach { row ->
                         item(row.first().category.name) {
@@ -152,12 +178,13 @@ private fun CategoryCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(if (selected) PrawkoSymbol.CHECK else PrawkoSymbol.LAYERS, accent = selected)
+                IconTile(option.icon ?: if (selected) PrawkoSymbol.CHECK else PrawkoSymbol.LAYERS, accent = selected)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Kategoria ${option.category.name}", style = MaterialTheme.typography.titleMedium)
                     Text(option.vehicles, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
-                if (enabled && !selected) PrawkoIcon(PrawkoSymbol.CHEVRON_RIGHT, Modifier.size(18.dp))
+                if (selected && option.icon != null) PrawkoIcon(PrawkoSymbol.CHECK, Modifier.size(18.dp))
+                else if (enabled && !selected) PrawkoIcon(PrawkoSymbol.CHEVRON_RIGHT, Modifier.size(18.dp))
             }
             if (enabled) {
                 Text(
@@ -177,7 +204,7 @@ private fun CategoryCard(
 private fun CategoryPreview() {
     PrawkoTheme {
         Surface {
-            CategoryScreen(LicenseCategory.B, ProgressLoad.Ready(listOf(CategorySummary("B", 2_128, 0))), {}, {}, {})
+            CategoryScreen(LicenseCategory.B, ProgressLoad.Ready(listOf(CategorySummary("B", 2_128, 0))), true, {}, {}, {})
         }
     }
 }

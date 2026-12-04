@@ -39,6 +39,7 @@ class QaCatalogInstallationTest {
         val manager = context.packageManager
         assertEquals("Zdajko QA", manager.getApplicationLabel(context.applicationInfo).toString())
         val info = manager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        assertTrue(info.versionCode > 1)
         assertTrue(info.versionName.orEmpty().endsWith("-QA"))
         val permissions = info.requestedPermissions.orEmpty().toSet()
         assertTrue(Manifest.permission.INTERNET in permissions)

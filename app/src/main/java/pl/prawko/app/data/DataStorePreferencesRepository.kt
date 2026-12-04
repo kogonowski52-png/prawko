@@ -13,6 +13,7 @@ import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import pl.prawko.app.domain.Appearance
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.PreferencesRepository
@@ -26,8 +27,20 @@ internal val Context.prawkoPreferences by preferencesDataStore(name = "prawko_pr
 
 internal class DataStorePreferencesRepository(
     private val dataStore: DataStore<Preferences>,
+    private val availableCategories: (suspend () -> Set<LicenseCategory>)? = null,
 ) : PreferencesRepository {
     override val preferences: Flow<UserPreferences> = dataStore.data
+        .onStart {
+            if (availableCategories != null) {
+                val available = availableCategories()
+                dataStore.edit { stored ->
+                    val saved = stored.activeCategory()
+                    if (saved != LicenseCategory.B && saved !in available) {
+                        stored[ActiveCategory] = LicenseCategory.B.name
+                    }
+                }
+            }
+        }
         .catch { error ->
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
@@ -49,6 +62,7 @@ internal class DataStorePreferencesRepository(
         }
 
     override suspend fun setCategory(category: LicenseCategory) {
+        if (availableCategories != null && category !in availableCategories()) return
         dataStore.edit { stored -> stored[ActiveCategory] = category.name }
     }
 

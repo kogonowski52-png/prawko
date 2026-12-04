@@ -2,6 +2,8 @@ package pl.prawko.app.ui
 
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
@@ -160,7 +162,10 @@ class PrawkoNavigationTest {
 
     @Test
     fun selectingAnAvailableCategoryChangesDashboardAndUnavailableCategoryIsDisabled() {
-        showApp(UserPreferences(onboardingCompleted = true), demo = true, categorySelector = true)
+        showApp(
+            UserPreferences(onboardingCompleted = true), demo = true,
+            categorySummaries = listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0)),
+        )
         compose.onNodeWithText("Kategoria B").performClick()
         awaitText("Kategorie prawa jazdy").assertIsDisplayed()
         val list = compose.onNodeWithTag("driving-categories")
@@ -176,6 +181,39 @@ class PrawkoNavigationTest {
         compose.onNodeWithText("Kategoria B").performClick()
         compose.onNodeWithText("Start").assertIsSelected()
         compose.onNodeWithText("Kategoria B").assertIsDisplayed()
+    }
+
+    @Test
+    fun qaPickerOpensTheDashboardForAllFiveMainCategories() {
+        val categories = LicenseCategory.entries.map { CategorySummary(it.name, 50, 7) }
+        showApp(UserPreferences(onboardingCompleted = true), qa = true, categorySummaries = categories)
+        var current = "B"
+        for (next in listOf("A", "C", "D", "T", "B")) {
+            awaitText("Kategoria $current").performClick()
+            awaitText("Kategorie prawa jazdy").assertIsDisplayed()
+            val label = "Kategoria $next"
+            compose.onNodeWithTag("driving-categories").performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).performClick()
+            awaitText("Start").assertIsSelected()
+            awaitText(label).assertIsDisplayed()
+            current = next
+        }
+    }
+
+    @Test
+    fun qaPickerHidesSecondaryAndUnavailableCategories() {
+        val hidden = listOf("AM", "A1", "A2", "B1", "C1", "D1")
+        val summaries = hidden.map { CategorySummary(it, 23, 0) } +
+            listOf(CategorySummary("B", 48, 7), CategorySummary("D", 0, 0))
+        showApp(UserPreferences(onboardingCompleted = true), qa = true, categorySummaries = summaries)
+
+        awaitText("Kategoria B").performClick()
+        awaitText("Samochody osobowe").assertIsDisplayed()
+        awaitText("48 pytań · przerobiono 7").assertIsDisplayed()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "7 z 48 pytań"), useUnmergedTree = true)
+            .assertIsDisplayed()
+        for (category in hidden + listOf("A", "C", "D", "T")) compose.onNodeWithText("Kategoria $category").assertDoesNotExist()
+        compose.onNodeWithText("Katalog niedostępny").assertDoesNotExist()
     }
 
     @Test
@@ -420,9 +458,10 @@ class PrawkoNavigationTest {
         reviewQuestionLimit: Int? = null,
         premium: PremiumServices? = null,
         driverCenter: DriverCenterFeature? = null,
-        categorySelector: Boolean = false,
+        categorySummaries: List<CategorySummary>? = null,
         roadSigns: RoadSignsFeature? = null,
         theory: TheoryFeature? = null,
+        qa: Boolean = false,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -445,11 +484,10 @@ class PrawkoNavigationTest {
             installMediaPack = { _, _, _ -> error("No pack is selected in this test") },
             driverCenter = driverCenter,
             premium = premium,
-            categorySummaries = if (categorySelector) {
-                { flowOf(listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0))) }
-            } else null,
+            categorySummaries = categorySummaries?.let { values -> { flowOf(values) } },
             roadSigns = roadSigns,
             theory = theory,
+            isQa = qa,
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {
