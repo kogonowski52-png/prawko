@@ -33,7 +33,7 @@ Aktywna w tym katalogu jest kategoria B. W pozostałych kategoriach pokrycie ozn
 - Źródła i recenzja treści z pierwszej pomocy, techniki jazdy, wyposażenia i obowiązków kierowcy, a także materiałów AM–A, C1/C, D1/D i T.
 - Zweryfikowany kontekst odpowiednich zdjęć i filmów do kolejnych pytań, zwłaszcza gdy poprawna interpretacja zależy od konkretnego kadru lub momentu nagrania.
 
-Dostęp do ELI i stron urzędowych z chmury zwracał HTTP 403. Przed publikacją potwierdź aktualność i relacje aktów w ELI, również dla pilotażu. [Rozporządzenie o znakach](https://eli.gov.pl/eli/DU/2019/2310/ogl) · [Zmiana z 2026 r.](https://eli.gov.pl/eli/DU/2026/133/ogl) · [Rozporządzenie o egzaminowaniu](https://eli.gov.pl/eli/DU/2023/2659/ogl) · [Prawo o ruchu drogowym](https://eli.gov.pl/eli/DU/2024/1251/ogl) · [Ustawa o kierujących pojazdami](https://eli.gov.pl/eli/DU/2011/151/ogl)
+Dostęp do ELI i stron urzędowych z chmury zwracał HTTP 403. Próba pobrania przykładowego zdjęcia pytania z hostingu zwróciła ten sam kod. Przed publikacją potwierdź aktualność i relacje aktów w ELI, również dla pilotażu. [Rozporządzenie o znakach](https://eli.gov.pl/eli/DU/2019/2310/ogl) · [Zmiana z 2026 r.](https://eli.gov.pl/eli/DU/2026/133/ogl) · [Rozporządzenie o egzaminowaniu](https://eli.gov.pl/eli/DU/2023/2659/ogl) · [Prawo o ruchu drogowym](https://eli.gov.pl/eli/DU/2024/1251/ogl) · [Ustawa o kierujących pojazdami](https://eli.gov.pl/eli/DU/2011/151/ogl)
 
 ## Uzupełnianie pakietu poza repozytorium
 
@@ -51,5 +51,17 @@ $Pdf = 'C:\Zdajko\zrodla-prawne'
 py -3 .\tools\theory_course.py fingerprint --questions $Questions --id 599
 py -3 .\tools\theory_course.py validate --directory $Theory --questions $Questions --pdf-dir $Pdf --report C:\Zdajko\redakcja\pokrycie.json
 ```
+
+## Zrzuty z emulatora
+
+- [Kurs teorii](obrazy/zdajko-1.7/kurs-teorii.png)
+- [Lekcja o pierwszeństwie](obrazy/zdajko-1.7/lekcja-pierwszenstwo.png)
+- [Sprawdzian](obrazy/zdajko-1.7/sprawdzian.png)
+
+## Weryfikacja aplikacji
+
+- Kompilacje APK debug i release przeszły. APK release zawierało katalog identyczny bajt w bajt z zatwierdzonym plikiem 3 084 pytań. Lint debug przeszedł bez ostrzeżeń. Lint release zachował jedno ostrzeżenie o `app_name`.
+- JVM debug zaliczył 96 testów i pominął jeden wymagający katalogu Play. JVM release zaliczył 97 testów. Python zaliczył 44 testy. Walidator pakietu sprawdził 18 ilustracji i sumy kontrolne pięciu PDF-ów.
+- Na emulatorze Android 15 zaliczono 23 wybrane testy instrumentowane. Sprawdzono migracje, ponowne otwarcie bazy, zachowanie odpowiedzi sprawdzianu i historii po zmianie rewizji, odrębne kategorie, lekcję offline, wyjaśnienie po sprawdzeniu odpowiedzi, powiązania nawigacji z innymi modułami i przebieg egzaminu. Test Room odtworzył schemat 9 i otworzył go jako wersję 10. Porównanie schematów potwierdziło zachowanie wszystkich 17 istniejących definicji tabel.
 
 Na Samsungu otwórz lekcję STOP z obu wejść, opuść ją po drugiej części i wznów po ponownym uruchomieniu. W trybie samolotowym sprawdź tekst, znak, sprawdzian i powtórkę błędu. W **Nauce działami** wybierz pierwszeństwo, sprawdź filtr ulubionych i wyświetlenie uzasadnienia po odpowiedzi. Porównaj stan przed aktualizacją i po niej, jeśli telefon ma poprzednią wersję z tym samym podpisem.

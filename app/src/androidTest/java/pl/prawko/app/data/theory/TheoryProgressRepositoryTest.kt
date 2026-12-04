@@ -89,8 +89,11 @@ class TheoryProgressRepositoryTest {
                 val table = tables.getJSONObject(offset)
                 val name = table.getString("tableName")
                 sql.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", name))
-                val indexes = table.getJSONArray("indices")
-                repeat(indexes.length()) { index -> sql.execSQL(indexes.getJSONObject(index).getString("createSql").replace("\${TABLE_NAME}", name)) }
+                table.optJSONArray("indices")?.let { indexes ->
+                    repeat(indexes.length()) { index ->
+                        sql.execSQL(indexes.getJSONObject(index).getString("createSql").replace("\${TABLE_NAME}", name))
+                    }
+                }
             }
             val setup = database.getJSONArray("setupQueries")
             repeat(setup.length()) { sql.execSQL(setup.getString(it)) }
