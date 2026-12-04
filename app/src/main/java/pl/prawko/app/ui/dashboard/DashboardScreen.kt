@@ -60,6 +60,7 @@ import pl.prawko.app.ui.progress.StudyTotals
 import pl.prawko.app.ui.progress.formatAttemptDate
 import pl.prawko.app.ui.progress.isScoredAttempt
 import pl.prawko.app.ui.progress.outcomeLabel
+import pl.prawko.app.ui.signs.RoadSignsShortcut
 import pl.prawko.app.ui.study.StudyCollection
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
@@ -72,6 +73,7 @@ internal fun DashboardDestination(
     onToday: () -> Unit,
     onPlan: () -> Unit,
     onReadiness: () -> Unit,
+    driverCenter: (@Composable () -> Unit)? = null,
     availability: QuestionAvailability,
     category: LicenseCategory,
     onCategories: (() -> Unit)?,
@@ -81,6 +83,7 @@ internal fun DashboardDestination(
     onProgress: () -> Unit,
     onSettings: () -> Unit,
     onResult: (String) -> Unit,
+    onSigns: (() -> Unit)? = null,
 ) {
     val progress by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
@@ -96,12 +99,14 @@ internal fun DashboardDestination(
         onReload = model::reloadStudy,
         plan = (plan as? ProgressLoad.Ready)?.data,
         readiness = readiness,
+        driverCenter = driverCenter,
         openingStudy = openingStudy,
         onToday = onToday,
         onPlan = onPlan,
         onReadiness = onReadiness,
         category = category,
         onCategories = onCategories,
+        onSigns = onSigns,
     )
 }
 
@@ -118,6 +123,7 @@ internal fun DashboardScreen(
     onSettings: () -> Unit = {},
     onResult: (String) -> Unit = {},
     onReload: () -> Unit = {},
+    driverCenter: (@Composable () -> Unit)? = null,
     plan: StudyPlan? = null,
     readiness: ProgressLoad<ExamReadiness?>? = null,
     openingStudy: Boolean = false,
@@ -126,6 +132,7 @@ internal fun DashboardScreen(
     onReadiness: () -> Unit = {},
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
+    onSigns: (() -> Unit)? = null,
 ) {
     val totals = (progress as? ProgressLoad.Ready)?.data
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -138,6 +145,7 @@ internal fun DashboardScreen(
         ) {
             item("brand") { DashboardHeader(category, onCategories, onSettings) }
             item("welcome") { ScreenTitle("Cześć!", description = "Wybierz, co chcesz dziś przećwiczyć.") }
+            if (driverCenter != null) item("driver-center") { driverCenter() }
             if (wide) {
                 item("overview") {
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -152,12 +160,14 @@ internal fun DashboardScreen(
                         }
                     }
                 }
+                if (onSigns != null) item("roadSigns") { RoadSignsShortcut(onSigns) }
             } else {
                 item("study") {
                     if (plan != null) TodayStudyCard(plan, openingStudy, onToday, onPlan = onPlan)
                     else StudyOverview(progress, availability, onStudy, onReload)
                 }
                 item("shortcuts") { QuickActions(totals, pairs, onExam, onCollection) }
+                if (onSigns != null) item("roadSigns") { RoadSignsShortcut(onSigns) }
                 if (readiness != null) item("readiness") { ReadinessLink(readiness, onReadiness) }
                 item("recap") { DashboardRecap(totals, lastAttempt, onProgress, onResult, onStudy.takeIf { plan != null }) }
             }

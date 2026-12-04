@@ -144,15 +144,18 @@ private fun JsonReader.integer(): Int {
 
 private fun JsonReader.text(maxLength: Int = MaxTextLength): String {
     require(peek() == JsonToken.STRING) { "Expected text at $path" }
-    return nextString().also { value ->
-        require(value.length <= maxLength && value.isNotBlank()) { "Invalid text length at $path" }
-        require(value.none { it.isISOControl() && it != '\t' && it != '\r' && it != '\n' }) {
-            "Invalid character at $path"
+    val value = nextString()
+    require(value.length <= maxLength && value.isNotBlank()) { "Invalid text length at $path" }
+    var hasSurrogate = false
+    for (index in value.indices) {
+        val character = value[index]
+        if (character < ' ' || character in '\u007f'..'\u009f') {
+            require(character == '\t' || character == '\r' || character == '\n') { "Invalid character at $path" }
         }
-        if (value.any { it in '\uD800'..'\uDFFF' }) {
-            require(Charsets.UTF_8.newEncoder().canEncode(value)) { "Invalid Unicode at $path" }
-        }
+        if (character in '\uD800'..'\uDFFF') hasSurrogate = true
     }
+    if (hasSurrogate) require(Charsets.UTF_8.newEncoder().canEncode(value)) { "Invalid Unicode at $path" }
+    return value
 }
 
 private fun JsonReader.nullableText(maxLength: Int = MaxTextLength): String? =
@@ -202,8 +205,9 @@ private class JsonRecord {
             reader.readValue()
         }
         reader.endObject()
-        val missing = fields.keys - optionals
-        require(missing.isEmpty()) { "Missing required fields: ${missing.joinToString()}" }
+        require(fields.isEmpty() || fields.keys.all(optionals::contains)) {
+            "Missing required fields: ${(fields.keys - optionals).joinToString()}"
+        }
     }
 }
 

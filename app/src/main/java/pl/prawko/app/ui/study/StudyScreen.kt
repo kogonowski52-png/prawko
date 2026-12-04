@@ -79,6 +79,7 @@ import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.media.QuestionMediaContent
+import pl.prawko.app.ui.signs.RoadSignsShortcut
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
@@ -98,6 +99,7 @@ internal fun StudyScreen(
     onPlan: (() -> Unit)? = null,
     onTraining: (() -> Unit)? = null,
     category: LicenseCategory = LicenseCategory.B,
+    onSigns: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
@@ -123,7 +125,7 @@ internal fun StudyScreen(
             )
             StudyContent(
                 model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
-                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category,
+                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category, onSigns,
             )
         }
     }
@@ -144,6 +146,7 @@ private fun StudyContent(
     onPlan: (() -> Unit)?,
     onTraining: (() -> Unit)?,
     category: LicenseCategory,
+    onSigns: (() -> Unit)?,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
@@ -270,6 +273,7 @@ private fun StudyContent(
             onPlan = onPlan,
             onTraining = onTraining,
             category = category,
+            onSigns = onSigns,
         )
     }
 }
@@ -302,6 +306,7 @@ private fun StudySetup(
     onPlan: (() -> Unit)? = null,
     onTraining: (() -> Unit)? = null,
     category: LicenseCategory = LicenseCategory.B,
+    onSigns: (() -> Unit)? = null,
 ) {
     val filters = state.filters
     val counts = remember(pool, state.progress) {
@@ -357,6 +362,7 @@ private fun StudySetup(
                         "Plan na 7 dni z nowymi pytaniami i utrwalaniem materiału.", accent = true,
                     )
                 }
+                if (onSigns != null) RoadSignsShortcut(onSigns)
                 PrawkoSectionLabel("Wybierz zestaw")
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     StudySet.entries.chunked(columns).forEach { group ->

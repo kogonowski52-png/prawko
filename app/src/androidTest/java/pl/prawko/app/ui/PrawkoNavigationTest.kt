@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsSelected
@@ -18,9 +19,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.printToLog
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -33,12 +37,16 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import pl.prawko.app.data.DemoQuestionRepository
+import pl.prawko.app.data.drivercenter.DriverCenterService
+import pl.prawko.app.data.drivercenter.NoDriverReminders
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomExamRepository
 import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.data.premium.PremiumServices
+import pl.prawko.app.data.signs.RoadSignsAssets
+import pl.prawko.app.data.signs.RoadSignsRepository
 import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.premium.BillingRepository
 import pl.prawko.app.domain.premium.BillingStatus
@@ -56,8 +64,10 @@ import pl.prawko.app.domain.exam.ExamDrawResult
 import pl.prawko.app.domain.exam.ExamEngine
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamRules
+import pl.prawko.app.ui.drivercenter.DriverCenterFeature
 import pl.prawko.app.ui.navigation.PrawkoApp
 import pl.prawko.app.ui.navigation.PrawkoFeatures
+import pl.prawko.app.ui.signs.RoadSignsFeature
 import pl.prawko.app.ui.theme.PrawkoTheme
 
 class PrawkoNavigationTest {
@@ -76,6 +86,51 @@ class PrawkoNavigationTest {
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(databaseRule).around(compose)
+
+    @Test
+    fun roadSignsOpenFromStartAndStudyEvenWithoutAnExamCatalog() {
+        val roadSigns = RoadSignsFeature(RoadSignsRepository(database), { null }, { error("No sign assets") })
+        showApp(UserPreferences(onboardingCompleted = true), roadSigns = roadSigns)
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Znaki drogowe"))
+        compose.onNodeWithText("Znaki drogowe").performClick()
+        awaitText("Katalog znaków w przygotowaniu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        compose.onNodeWithText("Nauka").performClick()
+        compose.onNodeWithText("Znaki drogowe").performScrollTo().performClick()
+        awaitText("Katalog znaków w przygotowaniu").assertIsDisplayed()
+    }
+
+    @Test
+    fun integratedModulesKeepDashboardAndStudyRoutesAvailable() {
+        val assets = RoadSignsAssets(InstrumentationRegistry.getInstrumentation().targetContext.assets)
+        val catalog = runBlocking { requireNotNull(assets.catalog()) }
+        assertEquals(380, catalog.signs.size)
+        val signs = RoadSignsFeature(RoadSignsRepository(database), { catalog }, assets::bitmap)
+        val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
+        val premium = PremiumServices(TestBilling()) { PlayCode.ERROR }
+        showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = premium, driverCenter = driverCenter, roadSigns = signs)
+
+        val dashboard = compose.onNodeWithTag("dashboard")
+        dashboard.performScrollToNode(hasText("Znaki drogowe"))
+        compose.onNodeWithText("Znaki drogowe").performClick()
+        awaitText("0 z 380").assertIsDisplayed()
+        awaitText("Aktualność przepisów wymaga potwierdzenia przed wydaniem.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+
+        dashboard.performScrollToNode(hasText("Centrum kierowcy"))
+        compose.onNodeWithText("Centrum kierowcy").performClick()
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Wszystkie pytania").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Znaki drogowe").performScrollTo().performClick()
+        awaitText("0 z 380").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        if (compose.onAllNodesWithText("Więcej").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Więcej").performClick()
+        }
+        compose.onNodeWithText("Ustawienia").performClick()
+        awaitText("Zdajko Premium").performScrollTo().assertIsDisplayed()
+    }
 
     @Test
     fun selectingAnAvailableCategoryChangesDashboardAndUnavailableCategoryIsDisabled() {
@@ -203,40 +258,56 @@ class PrawkoNavigationTest {
     fun intelligentReviewResumesSelectionShowsSummaryAndFeedsThePlanAndReadiness() {
         val version = showApp(UserPreferences(onboardingCompleted = true), demo = true, reviewQuestionLimit = 2)!!
         awaitText("Twoja nauka na dziś").assertIsDisplayed()
-        awaitText("Mój plan nauki").performScrollTo().performClick()
+        revealBySwiping("Mój plan nauki").performClick()
         awaitText("Mój plan nauki").assertIsDisplayed()
-        awaitText("20 pytań").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("study-plan").performScrollToNode(hasText("Rozpocznij naukę"))
-        awaitText("Rozpocznij naukę").performClick()
+        revealBySwiping("20 pytań").performClick().assertIsSelected()
+        revealBySwiping("Rozpocznij naukę", towardTop = true).performClick()
         awaitText("Pytanie 1 z 2").assertIsDisplayed()
         awaitText("Nowe pytanie").assertIsDisplayed()
-        awaitText("NIE").performScrollTo().performClick().assertIsSelected()
+        revealBySwiping("NIE").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Wróć").performClick()
-        awaitText("Wznów dzisiejszą naukę").performClick()
+        revealBySwiping("Wznów dzisiejszą naukę").performClick()
         awaitText("NIE").assertIsSelected()
         awaitText("Sprawdź odpowiedź").performClick()
-        awaitText("Dobra odpowiedź").performScrollTo().assertIsDisplayed()
+        awaitText("Dobra odpowiedź")
+        revealBySwiping("Dobra odpowiedź").assertIsDisplayed()
         awaitText("Następne pytanie").performClick()
         awaitText("Pytanie 2 z 2").assertIsDisplayed()
-        awaitText("NIE").performScrollTo().performClick()
+        revealBySwiping("NIE").performClick()
         awaitText("Sprawdź odpowiedź").performClick()
-        awaitText("Niepoprawna odpowiedź").performScrollTo().assertIsDisplayed()
+        awaitText("Niepoprawna odpowiedź")
+        revealBySwiping("Niepoprawna odpowiedź").assertIsDisplayed()
         awaitText("Zakończ serię").performClick()
         awaitText("Podsumowanie sesji").assertIsDisplayed()
-        awaitText("Poprawne odpowiedzi · 1").performScrollTo().assertIsDisplayed()
-        awaitText("Błędy · 1").assertIsDisplayed()
-        awaitText("Do ponownego utrwalenia · 2").assertIsDisplayed()
+        revealBySwiping("Poprawne odpowiedzi · 1").assertIsDisplayed()
+        revealBySwiping("Błędy · 1").assertIsDisplayed()
+        revealBySwiping("Do ponownego utrwalenia · 2").assertIsDisplayed()
 
         val progress = runBlocking { RoomStudyProgressRepository(database).observeProgress(version).first() }
         assertEquals(2, progress.values.count { it.attempts == 1 })
-        awaitText("Wróć do planu dnia").performScrollTo().performClick()
+        revealBySwiping("Wróć do planu dnia").performClick()
         awaitText("Zobacz podsumowanie").assertIsDisplayed()
         compose.onNodeWithContentDescription("Wróć").performClick()
-        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Gotowość do egzaminu"))
-        awaitText("Gotowość do egzaminu").performClick()
+        revealBySwiping("Gotowość do egzaminu").performClick()
         awaitText("Za mało danych do oceny").assertIsDisplayed()
-        compose.onNodeWithTag("exam-readiness").performScrollToNode(hasText("Pytania do powtórki"))
-        awaitText("Pytania do powtórki").assertIsDisplayed()
+        revealBySwiping("Pytania do powtórki").assertIsDisplayed()
+    }
+
+    @Test
+    fun freeDriverCenterOpensFromDashboardAndMainNavigation() {
+        val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
+        showApp(UserPreferences(onboardingCompleted = true), driverCenter = driverCenter)
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText("Centrum kierowcy"))
+        compose.onNodeWithText("Centrum kierowcy").performClick()
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
+        compose.onNodeWithText("Start").performClick()
+        if (compose.onAllNodesWithText("Kierowca").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Kierowca").performClick()
+        } else {
+            compose.onNodeWithText("Więcej").performClick()
+            compose.onNodeWithTag("driver-center-more").performClick()
+        }
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
     }
 
     @Test
@@ -276,15 +347,25 @@ class PrawkoNavigationTest {
     }
 
     private fun awaitText(text: String, substring: Boolean = false): SemanticsNodeInteraction {
-        try {
-            compose.waitUntil(timeoutMillis = 45_000) {
-                compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
-            }
-        } catch (error: AssertionError) {
-            compose.onRoot().printToLog("PrawkoNavigationTest")
-            throw error
+        compose.waitUntil(conditionDescription = "tekst „$text”", timeoutMillis = 45_000) {
+            compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
         return compose.onNodeWithText(text, substring = substring)
+    }
+
+    private fun revealBySwiping(text: String, towardTop: Boolean = false): SemanticsNodeInteraction {
+        val target = compose.onNodeWithText(text)
+        // A gesture lets Compose update lazy semantics on the UI thread after each scroll.
+        repeat(8) {
+            if (target.isDisplayed()) return target
+            compose.onRoot().performTouchInput {
+                val upper = height * 0.32f
+                val lower = height * 0.72f
+                if (towardTop) swipeDown(startY = upper, endY = lower)
+                else swipeUp(startY = lower, endY = upper)
+            }
+        }
+        return target.assertIsDisplayed()
     }
 
     private fun seedDemoExam(passed: Boolean = false) = runBlocking {
@@ -312,7 +393,9 @@ class PrawkoNavigationTest {
         demo: Boolean = false,
         reviewQuestionLimit: Int? = null,
         premium: PremiumServices? = null,
+        driverCenter: DriverCenterFeature? = null,
         categorySelector: Boolean = false,
+        roadSigns: RoadSignsFeature? = null,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -333,10 +416,12 @@ class PrawkoNavigationTest {
             mediaRepository = LocalMediaRepository(ApplicationProvider.getApplicationContext()),
             isDemo = demo,
             installMediaPack = { _, _, _ -> error("No pack is selected in this test") },
+            driverCenter = driverCenter,
             premium = premium,
             categorySummaries = if (categorySelector) {
                 { flowOf(listOf(CategorySummary("A", 42, 0), CategorySummary("B", 48, 0))) }
             } else null,
+            roadSigns = roadSigns,
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {
