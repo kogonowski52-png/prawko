@@ -42,3 +42,5 @@ Otwórz `Zdajko-QA-1.8.apk` na telefonie i wybierz **Aktualizuj**. Przy włączo
 3. Na telefonie z polskim głosem offline włącz tryb samolotowy. Odczytaj pytanie, zatrzymaj odczyt, ustaw inne tempo i włącz odczyt kolejnego pytania. Po ponownym uruchomieniu sprawdź zapis ustawień.
 4. Otwórz formularz zgłoszenia i wybierz przyczynę. Sprawdź podgląd tekstu w wybranej aplikacji do udostępniania.
 5. Z włączonym TalkBack i większą czcionką przejdź przez odpowiedzi, pasek postępu oraz przyciski **Sprawdź odpowiedź** i **Następne pytanie**.
+
+Zrzuty z emulatora pokazują pytania DEMO. [Ekran nauki](screenshots/zdajko-1-8/nauka.png) · [Karta wyjaśnienia](screenshots/zdajko-1-8/wyjasnienie.png) · [Ustawienia lektora](screenshots/zdajko-1-8/lektor.png) · [Formularz zgłoszenia](screenshots/zdajko-1-8/zgloszenie.png)

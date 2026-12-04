@@ -21,6 +21,8 @@ import androidx.compose.ui.test.swipeUp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import pl.prawko.app.data.local.PrawkoDatabase
@@ -33,6 +35,7 @@ import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
 import pl.prawko.app.domain.QuestionAnswers
+import pl.prawko.app.domain.theory.TheoryFigure
 import pl.prawko.app.domain.theory.theoryDigest
 import pl.prawko.app.ui.components.CatalogModeBanner
 import pl.prawko.app.ui.study.StudyQuestion
@@ -87,6 +90,8 @@ class TheoryLessonUiTest {
             }
             data?.byteInputStream() ?: assets.open(path)
         }, RoadSignsAssets(assets))
+        val figure = runBlocking { content.illustration(TheoryFigure("G-3", "Krzyż św. Andrzeja przy przejeździe jednotorowym")) }
+        assertTrue(figure.width > 0)
         val media = LocalMediaRepository(ApplicationProvider.getApplicationContext())
         compose.setContent {
             var checked by remember { mutableStateOf(false) }
@@ -108,7 +113,7 @@ class TheoryLessonUiTest {
         await("Wyjaśnienie odpowiedzi").assertExists()
         await("Poprawna odpowiedź · NIE").assertExists()
         await("Migające czerwone światło zakazuje wjazdu za sygnalizator.", substring = true).assertExists()
-        await("Krzyż św. Andrzeja przy przejeździe jednotorowym").assertExists()
+        await("Krzyż św. Andrzeja przy przejeździe jednotorowym").performScrollTo().assertIsDisplayed()
         await("Podstawa prawna").performScrollTo().assertIsDisplayed()
         compose.captureStudyScreenshot("wyjasnienie")
     }

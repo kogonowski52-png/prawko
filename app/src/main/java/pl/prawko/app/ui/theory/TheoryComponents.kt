@@ -3,6 +3,7 @@ package pl.prawko.app.ui.theory
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +101,10 @@ internal fun TheorySourceLink(citation: TheoryCitation) {
 
 @Composable
 internal fun TheoryIllustration(figure: TheoryFigure, content: TheoryContent) {
-    val result by produceState<Result<Bitmap>?>(null, figure, content) { value = theoryLoad { content.illustration(figure) } }
+    val result by produceState<Result<Bitmap>?>(null, figure, content) {
+        value = theoryLoad { content.illustration(figure) }
+            .onFailure { Log.w("PrawkoTheory", "Nie można wyświetlić znaku ${figure.signId}.", it) }
+    }
     val bitmap = result?.getOrNull()
     if (bitmap != null) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
