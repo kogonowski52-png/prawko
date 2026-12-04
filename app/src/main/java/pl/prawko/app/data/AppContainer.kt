@@ -8,7 +8,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import pl.prawko.app.BuildConfig
 import pl.prawko.app.data.drivercenter.AndroidDriverReminders
 import pl.prawko.app.data.drivercenter.DriverCenterService
@@ -41,6 +43,7 @@ import pl.prawko.app.data.theory.TheoryContent
 import pl.prawko.app.data.theory.TheoryFeature
 import pl.prawko.app.data.theory.TheoryProgressRepository
 import pl.prawko.app.domain.QuestionRepository
+import pl.prawko.app.domain.availableQaCategories
 import pl.prawko.app.domain.exam.ExamRepository
 
 class AppContainer(context: Context) {
@@ -86,9 +89,11 @@ class AppContainer(context: Context) {
         }
     }
 
-    internal fun categorySummaries(): Flow<List<CategorySummary>> = when {
-        catalogPreview != null -> database.questionDao().observeCategorySummaries(DatasetSource.DEMO)
-        else -> afterCatalogInitialization(database.questionDao().observeCategorySummaries(DatasetSource.VERIFIED_OFFICIAL), emptyList())
+    internal fun categorySummaries(): Flow<List<CategorySummary>> {
+        val dao = database.questionDao()
+        val summaries = if (catalogPreview != null) dao.observeCategorySummaries(DatasetSource.DEMO)
+        else afterCatalogInitialization(dao.observeCategorySummaries(DatasetSource.VERIFIED_OFFICIAL), emptyList())
+        return if (BuildConfig.PRAWKO_QA) summaries.map { it.availableQaCategories() } else summaries
     }
 
     internal fun studyProgress(category: LicenseCategory) = RoomStudyProgressRepository(database, category)
@@ -105,8 +110,14 @@ class AppContainer(context: Context) {
     }
 
     val preferencesRepository: PreferencesRepository by lazy {
-        DataStorePreferencesRepository(appContext.prawkoPreferences)
+        DataStorePreferencesRepository(
+            appContext.prawkoPreferences,
+            availableCategories = if (BuildConfig.PRAWKO_QA) ::selectableQaCategories else null,
+        )
     }
+
+    private suspend fun selectableQaCategories(): Set<LicenseCategory> =
+        categorySummaries().first().mapTo(mutableSetOf()) { LicenseCategory.valueOf(it.category) }
 
     private fun <T> afterCatalogInitialization(query: Flow<T>, unavailable: T): Flow<T> = flow {
         val installed = catalogInitialization.await()

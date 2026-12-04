@@ -248,13 +248,16 @@ internal fun PrawkoApp(
         openDriverCenter()
     }
     val startDriverStudy: (LicenseCategory) -> Unit = { target ->
-        if (target == category) navController.selectTab(AppTab.STUDY)
+        if (target == category && !features.isQa) navController.selectTab(AppTab.STUDY)
         else screenScope.launch {
             try {
                 val available = features.categorySummaries?.invoke()?.first().orEmpty()
                     .any { it.category == target.name && it.questionCount > 0 }
-                if (available && onDriverStudyCategory != null) onDriverStudyCategory(target)
-                else snackbar.showSnackbar("Pytania do nauki kategorii ${target.name} są jeszcze niedostępne.")
+                when {
+                    available && target == category -> navController.selectTab(AppTab.STUDY)
+                    available && onDriverStudyCategory != null -> onDriverStudyCategory(target)
+                    else -> snackbar.showSnackbar("Pytania do nauki kategorii ${target.name} są jeszcze niedostępne.")
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -442,6 +445,7 @@ internal fun PrawkoApp(
                         CategoryDestination(
                             active = category,
                             observeSummaries = summaries,
+                            qaPicker = features.isQa,
                             onSelect = { chosen ->
                                 if (category == chosen) navController.selectTab(AppTab.DASHBOARD)
                                 else onCategoryChange(chosen)

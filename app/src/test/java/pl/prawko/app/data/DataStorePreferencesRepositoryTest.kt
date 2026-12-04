@@ -62,4 +62,34 @@ class DataStorePreferencesRepositoryTest {
             reopenedRepository.preferences.first(),
         )
     }
+
+    @Test
+    fun qaFallsBackToBForHiddenOrUnavailableChoicesAndKeepsCategoryPreferences() = runTest {
+        val file = File(folder.root, "qa.preferences_pb")
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        val legacy = DataStorePreferencesRepository(store)
+        legacy.setStudyGoal(StudyGoal.INTENSIVE)
+        legacy.setCategory(LicenseCategory.A1)
+        legacy.setStudyGoal(StudyGoal.LIGHT)
+        legacy.setExamMode(ExamMode.QUICK)
+        val qa = DataStorePreferencesRepository(store, availableCategories = { setOf(LicenseCategory.B, LicenseCategory.C) })
+
+        val fallback = qa.preferences.first()
+        assertEquals(LicenseCategory.B, fallback.category)
+        assertEquals(LicenseCategory.B, legacy.preferences.first().category)
+        assertEquals(StudyGoal.INTENSIVE, fallback.studyGoal)
+        assertEquals(ExamMode.WORD, fallback.examMode)
+
+        legacy.setCategory(LicenseCategory.T)
+        assertEquals(LicenseCategory.B, qa.preferences.first().category)
+        qa.setCategory(LicenseCategory.C)
+        qa.setCategory(LicenseCategory.A1)
+        qa.setCategory(LicenseCategory.T)
+        assertEquals(LicenseCategory.C, qa.preferences.first().category)
+
+        legacy.setCategory(LicenseCategory.A1)
+        val previous = legacy.preferences.first()
+        assertEquals(StudyGoal.LIGHT, previous.studyGoal)
+        assertEquals(ExamMode.QUICK, previous.examMode)
+    }
 }
