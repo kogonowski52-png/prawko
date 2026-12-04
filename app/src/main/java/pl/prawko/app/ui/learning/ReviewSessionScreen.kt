@@ -32,6 +32,7 @@ import pl.prawko.app.ui.progress.ProgressLoad
 import pl.prawko.app.ui.study.StudyHeader
 import pl.prawko.app.ui.study.StudyQuestion
 import pl.prawko.app.ui.study.StudyQuestionState
+import pl.prawko.app.data.theory.TheoryContent
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
@@ -44,6 +45,7 @@ internal fun ReviewSessionScreen(
     onPlan: () -> Unit,
     premiumActive: Boolean = false,
     onPremium: () -> Unit = onBack,
+    theory: TheoryContent? = null,
 ) {
     val sessionLoad by model.session.collectAsStateWithLifecycle()
     val catalog by model.questions.collectAsStateWithLifecycle()
@@ -94,6 +96,7 @@ internal fun ReviewSessionScreen(
                     onNext = { model.next(current) },
                     onFavorite = { model.toggleFavorite(question) },
                     modifier = content,
+                    theory = theory,
                     reviewLabel = when (current.kind) {
                         ReviewKind.NEW -> "Nowe pytanie"
                         ReviewKind.MISTAKE -> "Powtórka po błędzie"

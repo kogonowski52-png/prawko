@@ -1,0 +1,60 @@
+{
+  "id": "pierwszenstwo-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 5 ust. 5, § 21 ust. 1–2 oraz § 89 ust. 1–2 i 4",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Ustąp pierwszeństwa",
+      "body": "A-7 ostrzega o skrzyżowaniu z drogą z pierwszeństwem. Linia z trójkątów P-13 wskazuje miejsce zatrzymania, jeżeli jest ono potrzebne do ustąpienia pierwszeństwa.",
+      "figure": {
+        "signId": "A-7",
+        "caption": "A-7 · Ustąp pierwszeństwa"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Znak STOP",
+      "body": "Przy B-20 zatrzymaj pojazd przed drogą z pierwszeństwem i ustąp kierującym na tej drodze. Przy braku oznaczenia miejsca zatrzymaj się tam, skąd sprawdzisz, czy nie utrudnisz ruchu.",
+      "figure": {
+        "signId": "B-20",
+        "caption": "B-20 · Znak STOP"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Linia bezwzględnego zatrzymania",
+      "body": "Tablica STOP stoi kilka metrów przed skrzyżowaniem, a bliżej wlotu namalowano P-12. Jedź powoli do linii i zatrzymaj pojazd przed jej przekroczeniem. Napis STOP na jezdni potwierdza oznakowanie pionowe wlotu.",
+      "figure": {
+        "signId": "P-12",
+        "caption": "P-12 · Linia bezwzględnego zatrzymania"
+      }
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Gdzie zatrzymasz pojazd, gdy widzisz B-20 i P-12?",
+      "options": [
+        "Przy słupku znaku pionowego",
+        "Przed przekroczeniem linii P-12"
+      ],
+      "answer": 1,
+      "section": 2,
+      "feedback": "P-12 wyznacza miejsce bezwzględnego zatrzymania."
+    },
+    {
+      "prompt": "Co nakazuje B-20, gdy droga z pierwszeństwem wydaje się pusta?",
+      "options": [
+        "Zwolnić i wjechać",
+        "Zatrzymać się i sprawdzić drogę"
+      ],
+      "answer": 1,
+      "section": 1,
+      "feedback": "Zatrzymanie przy B-20 obowiązuje także przy pustej drodze."
+    }
+  ]
+}

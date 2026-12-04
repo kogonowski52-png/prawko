@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "version": "pl-pilot-2026-12-04",
+  "entries": [
+    {
+      "questionId": "599",
+      "questionDigest": "3e78c24590cd499f0a4a93c07353673cd7bf52d2a5d972b44b3b75e4537c414c",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 89 ust. 1–3",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Pytanie wskazuje linię przerywaną. Miejsce bezwzględnego zatrzymania przy pionowym znaku STOP wyznacza ciągła linia P-12. Linie warunkowego zatrzymania mają inne zastosowania.",
+      "rule": "Przy STOP szukaj ciągłej linii P-12.",
+      "figure": {
+        "signId": "P-12",
+        "caption": "P-12 · linia bezwzględnego zatrzymania"
+      }
+    },
+    {
+      "questionId": "600",
+      "questionDigest": "0fb9ca5436842544f73a68a6114491436b5a68acd29d1ac28777210a4d9aaab4",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 89 ust. 1",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Ciągła linia bezwzględnego zatrzymania P-12, o którą pyta zadanie, wskazuje miejsce zatrzymania w związku z pionowym znakiem B-20 STOP.",
+      "rule": "P-12 wyznacza punkt zatrzymania przy B-20.",
+      "figure": {
+        "signId": "P-12",
+        "caption": "P-12 · linia bezwzględnego zatrzymania"
+      }
+    },
+    {
+      "questionId": "4228",
+      "questionDigest": "8071d959ee88a161497944348d80a332e454dc79471306f31b0aa645331e4239",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 21 ust. 1 oraz § 89 ust. 4",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Napis STOP na jezdni to P-16. Potwierdza oznakowanie wlotu pionowym B-20, który nakazuje zatrzymanie i ustąpienie pierwszeństwa kierującym na drodze z pierwszeństwem.",
+      "rule": "Napis STOP na jezdni potwierdza oznakowanie pionowe wlotu.",
+      "figure": {
+        "signId": "P-16",
+        "caption": "P-16 · napis STOP"
+      }
+    },
+    {
+      "questionId": "4379",
+      "questionDigest": "762c57e782d870de00295ff0c6624b2232af3dab1237996b871f5b0ffd847f6d",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 89 ust. 1 i 4",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Napis STOP na jezdni jest znakiem P-16. Potwierdza, że wlot skrzyżowania oznakowano pionowym znakiem B-20.",
+      "rule": "P-16 potwierdza B-20. Miejsce zatrzymania wyznacza P-12, jeśli ją umieszczono.",
+      "figure": {
+        "signId": "P-16",
+        "caption": "P-16 · napis STOP"
+      }
+    },
+    {
+      "questionId": "9443",
+      "questionDigest": "2468a25640bd19d6c74670dd25d8dcf111503db0e9138ac7a12601346da53e39",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 21 ust. 1–2 oraz § 89 ust. 1",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "B-20 nakazuje zatrzymanie przed drogą z pierwszeństwem. Miejsce wynika z wyznaczonej linii, a przy jej braku z możliwości sprawdzenia, czy wjazd nie utrudni ruchu. Słupek znaku nie wyznacza punktu zatrzymania.",
+      "rule": "Oddziel obowiązek zatrzymania od oznaczenia jego miejsca.",
+      "figure": {
+        "signId": "B-20",
+        "caption": "B-20 · stop"
+      }
+    },
+    {
+      "questionId": "10140",
+      "questionDigest": "07b4375d26adda66bf2355e9446f3ea5d4b0ee49628bd1fe1f0859f01d176952",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 21 ust. 1–2 oraz § 89 ust. 1",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Przy B-20 obowiązek zatrzymania nie oznacza postoju dokładnie przed słupkiem. Jeśli wyznaczono miejsce zatrzymania, skorzystaj z niego. W innym przypadku zatrzymaj się tam, skąd sprawdzisz ruch na drodze z pierwszeństwem.",
+      "rule": "B-20 nakazuje zatrzymanie, a P-12 wskazuje jego miejsce.",
+      "figure": {
+        "signId": "B-20",
+        "caption": "B-20 · stop"
+      }
+    },
+    {
+      "questionId": "10190",
+      "questionDigest": "1131cd062a7c828cb8ce406c3ba0ce3d01bc9d462dfe6c8fdbadfe6d5373d7f9",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 86 ust. 3 i 5",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Podwójna linia ciągła P-4 rozdziela pasy o przeciwnych kierunkach. Pasy tego samego kierunku może oddzielać pojedyncza linia ciągła P-2. Obu tych linii nie wolno przekraczać ani na nie najeżdżać.",
+      "rule": "P-4 rozdziela przeciwne kierunki, P-2 oddziela pasy tego samego kierunku.",
+      "figure": {
+        "signId": "P-4",
+        "caption": "P-4 · linia podwójna ciągła"
+      }
+    },
+    {
+      "questionId": "10460",
+      "questionDigest": "ebd5f816e05bf27b6a372e661f0a6d7c25f9a494053348c00a2f16ece04606ae",
+      "status": "VERIFIED",
+      "citation": {
+        "source": "znaki-2019-2310",
+        "provision": "§ 95 ust. 1 pkt 2 i § 98 ust. 6",
+        "checkedOn": "2026-12-04"
+      },
+      "body": "Migający żółty sygnał ostrzega o niebezpieczeństwie albo utrudnieniu ruchu i nakazuje szczególną ostrożność. W zwykłym cyklu S-1 pojawienie się czerwonego zapowiada ciągły sygnał żółty.",
+      "rule": "Migający żółty ostrzega. Ciągły żółty w cyklu S-1 zapowiada czerwony.",
+      "figure": {
+        "signId": "S-1",
+        "caption": "S-1 · sygnalizator z sygnałami do kierowania ruchem"
+      }
+    }
+  ]
+}

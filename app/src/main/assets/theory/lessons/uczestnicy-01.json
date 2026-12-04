@@ -1,0 +1,60 @@
+{
+  "id": "uczestnicy-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 47 ust. 1–3 oraz § 88 ust. 1–2",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Przejście dla pieszych",
+      "body": "D-6 wskazuje miejsce przechodzenia pieszych w poprzek drogi. Poziome oznaczenie przejścia to P-10.",
+      "figure": {
+        "signId": "D-6",
+        "caption": "D-6 · Przejście dla pieszych"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Przejazd dla rowerzystów",
+      "body": "D-6a wskazuje miejsce przejazdu rowerzystów w poprzek drogi. Poziome oznaczenie przejazdu to P-11.",
+      "figure": {
+        "signId": "D-6a",
+        "caption": "D-6a · Przejazd dla rowerzystów"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Przejście i przejazd obok siebie",
+      "body": "Na dojeździe widzisz D-6b oraz dwa różne oznaczenia poziome. Oczekuj osobno przejścia dla pieszych i przejazdu dla rowerzystów tuż obok.",
+      "figure": {
+        "signId": "D-6b",
+        "caption": "D-6b · Przejście i przejazd obok siebie"
+      }
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Co oznacza D-6a?",
+      "options": [
+        "Przejście dla pieszych",
+        "Przejazd dla rowerzystów"
+      ],
+      "answer": 1,
+      "section": 1,
+      "feedback": "D-6a oznacza miejsce przejazdu rowerzystów."
+    },
+    {
+      "prompt": "Co wskazuje D-6b?",
+      "options": [
+        "Przejście i przejazd występujące obok siebie",
+        "Tylko przejście dla pieszych"
+      ],
+      "answer": 0,
+      "section": 2,
+      "feedback": "D-6b łączy informację o dwóch sąsiednich miejscach."
+    }
+  ]
+}

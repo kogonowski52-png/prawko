@@ -14,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,7 +27,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import pl.prawko.app.domain.theory.TheoryTopic
+import pl.prawko.app.ui.theory.TheoryLoading
+import pl.prawko.app.ui.theory.TheoryShortcut
+import pl.prawko.app.ui.theory.theoryLoad
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.Question
 import pl.prawko.app.ui.components.PrawkoPrimaryButton
@@ -55,6 +63,9 @@ internal fun StudyDestination(
     onTraining: (() -> Unit)? = null,
     category: LicenseCategory = LicenseCategory.B,
     onSigns: (() -> Unit)? = null,
+    onTheory: (() -> Unit)? = null,
+    onTheoryTopics: (() -> Unit)? = null,
+    topic: TheoryTopic? = null,
 ) {
     if (datasetVersion == null) {
         StudyMessage(
@@ -66,14 +77,25 @@ internal fun StudyDestination(
             },
             onBack = onBack,
             onSigns = onSigns,
+            onTheory = onTheory,
+            onTheoryTopics = onTheoryTopics,
         )
         return
     }
 
     var retry by remember(datasetVersion) { mutableIntStateOf(0) }
-    val catalog by produceState<StudyCatalog>(StudyCatalog.Loading, datasetVersion, features.questionRepository, retry) {
+    val catalog by produceState<StudyCatalog>(StudyCatalog.Loading, datasetVersion, features.questionRepository, retry, topic) {
         value = StudyCatalog.Loading
         features.questionRepository.observeQuestions(datasetVersion)
+            .map { questions ->
+                if (topic == null) questions else {
+                    val materials = requireNotNull(features.theory).content.questions()
+                    withContext(Dispatchers.Default) {
+                        val ids = materials.questionIds(topic, category, questions)
+                        questions.filter { it.id in ids }
+                    }
+                }
+            }
             .catch { error ->
                 Log.e("PrawkoStudy", "Nie udało się wczytać katalogu do nauki.", error)
                 value = StudyCatalog.Failed
@@ -90,14 +112,19 @@ internal fun StudyDestination(
             onBack = onBack,
             onRetry = { retry++ },
             onSigns = onSigns,
+            onTheory = onTheory,
+            onTheoryTopics = onTheoryTopics,
         )
         is StudyCatalog.Loaded -> {
             if (loaded.questions.isEmpty()) {
                 StudyMessage(
                     title = "Brak bazy pytań",
-                    description = "Wybrana wersja katalogu jest niedostępna.",
+                    description = if (topic != null) "W tym katalogu brak pytań ze sprawdzonym przypisaniem do tego działu."
+                        else "Wybrana wersja katalogu jest niedostępna.",
                     onBack = onBack,
                     onSigns = onSigns,
+                    onTheory = onTheory,
+                    onTheoryTopics = onTheoryTopics,
                 )
             } else {
                 StudyScreen(
@@ -114,7 +141,11 @@ internal fun StudyDestination(
                     onPlan = onPlan,
                     onTraining = onTraining,
                     category = category,
+                    theory = features.theory?.content,
+                    topicTitle = topic?.title,
                     onSigns = onSigns,
+                    onTheory = onTheory,
+                    onTheoryTopics = onTheoryTopics,
                 )
             }
         }
@@ -122,7 +153,10 @@ internal fun StudyDestination(
 }
 
 @Composable
-private fun StudyMessage(title: String, description: String, onBack: () -> Unit, onRetry: (() -> Unit)? = null, onSigns: (() -> Unit)? = null) {
+private fun StudyMessage(
+    title: String, description: String, onBack: () -> Unit, onRetry: (() -> Unit)? = null,
+    onSigns: (() -> Unit)? = null, onTheory: (() -> Unit)? = null, onTheoryTopics: (() -> Unit)? = null,
+) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -139,7 +173,24 @@ private fun StudyMessage(title: String, description: String, onBack: () -> Unit,
                 PrawkoPrimaryButton("Spróbuj ponownie", onRetry, Modifier.fillMaxWidth())
             }
             if (onSigns != null) RoadSignsShortcut(onSigns)
+            if (onTheory != null) TheoryShortcut(onTheory)
+            if (onTheoryTopics != null) TextButton(onClick = onTheoryTopics) { Text("Nauka działami") }
             PrawkoPrimaryButton("Wróć", onBack, Modifier.fillMaxWidth(), symbol = PrawkoSymbol.ARROW_LEFT)
         }
     }
+}
+
+@Composable
+internal fun TopicStudyDestination(
+    datasetVersion: String?, features: PrawkoFeatures, category: LicenseCategory, id: String,
+    onBack: () -> Unit, onStats: () -> Unit,
+) {
+    val result by produceState<Result<TheoryTopic>?>(null, features.theory, category, id) {
+        value = theoryLoad {
+            requireNotNull(features.theory).content.index().topicsFor(category).single { it.id == id }
+        }
+    }
+    val loaded = result ?: return TheoryLoading("Nauka działami", onBack)
+    val topic = loaded.getOrNull() ?: return StudyMessage("Dział niedostępny", "Wybierz inny dział dla tej kategorii.", onBack)
+    StudyDestination(datasetVersion, features, onBack, onStats, category = category, topic = topic)
 }

@@ -118,6 +118,9 @@ import pl.prawko.app.ui.settings.MediaFolderScreen
 import pl.prawko.app.ui.settings.MediaDownloadScreen
 import pl.prawko.app.ui.settings.TestToolsScreen
 import pl.prawko.app.ui.study.StudyCollection
+import pl.prawko.app.data.theory.TheoryFeature
+import pl.prawko.app.ui.theory.TheoryCourseDestination
+import pl.prawko.app.ui.theory.TheoryLessonDestination
 
 internal class PrawkoFeatures(
     val questionRepository: QuestionRepository,
@@ -134,6 +137,7 @@ internal class PrawkoFeatures(
     val premium: PremiumServices? = null,
     val categorySummaries: (() -> Flow<List<CategorySummary>>)? = null,
     val roadSigns: RoadSignsFeature? = null,
+    val theory: TheoryFeature? = null,
 )
 
 private const val PremiumOfferRoute = "premium"
@@ -142,6 +146,9 @@ private const val PremiumStatisticsRoute = "premium/statistics"
 private const val PremiumPlanRoute = "premium/plan"
 private const val CategoriesRoute = "categories"
 private const val RoadSignsRoute = "road-signs"
+private const val TheoryCourseRoute = "theory?topics={topics}"
+private const val TheoryLessonRoute = "theory/lesson/{lessonId}"
+private const val TheoryTopicRoute = "theory/topic/{topicId}"
 private const val PlanRoute = "study/plan"
 private const val ReadinessRoute = "progress/readiness"
 private const val SmartSessionRoute = "study/session/{sessionId}"
@@ -260,6 +267,12 @@ internal fun PrawkoApp(
     }
     val openSigns: (() -> Unit)? = features.roadSigns?.let {
         { navController.navigate(RoadSignsRoute) { launchSingleTop = true } }
+    }
+    val openTheory: (() -> Unit)? = features.theory?.let {
+        { navController.navigate("theory") { launchSingleTop = true } }
+    }
+    val openTheoryTopics: (() -> Unit)? = features.theory?.let {
+        { navController.navigate("theory?topics=true") { launchSingleTop = true } }
     }
     val openPlan: () -> Unit = { navController.navigate(PlanRoute) { launchSingleTop = true } }
     val openReadiness: () -> Unit = { navController.navigate(ReadinessRoute) { launchSingleTop = true } }
@@ -381,6 +394,7 @@ internal fun PrawkoApp(
                         category = category,
                         onCategories = openCategories,
                         onSigns = openSigns,
+                        onTheory = openTheory,
                         onExam = { navController.openExam(it) },
                         onStudy = { resume ->
                             navController.selectTab(AppTab.STUDY)
@@ -394,6 +408,25 @@ internal fun PrawkoApp(
                         onSettings = { navController.selectTab(AppTab.SETTINGS) },
                         onResult = { navController.openResult(it) },
                     )
+                }
+                features.theory?.let { theory ->
+                    composable(TheoryCourseRoute, arguments = listOf(navArgument("topics") { type = NavType.BoolType; defaultValue = false })) { entry ->
+                        TheoryCourseDestination(theory, category, features.questionRepository, state.datasetVersion,
+                            entry.arguments?.getBoolean("topics") == true,
+                            onLesson = { navController.navigate("theory/lesson/${Uri.encode(it)}") { launchSingleTop = true } },
+                            onTopic = { navController.navigate("theory/topic/${Uri.encode(it)}") { launchSingleTop = true } },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(TheoryLessonRoute, arguments = listOf(navArgument("lessonId") { type = NavType.StringType })) { entry ->
+                        TheoryLessonDestination(theory, category, requireNotNull(entry.arguments?.getString("lessonId"))) {
+                            navController.popBackStack()
+                        }
+                    }
+                    composable(TheoryTopicRoute, arguments = listOf(navArgument("topicId") { type = NavType.StringType })) { entry ->
+                        TopicStudyDestination(state.datasetVersion, features, category, requireNotNull(entry.arguments?.getString("topicId")),
+                            onBack = { navController.popBackStack() }, onStats = { navController.selectTab(AppTab.PROGRESS) })
+                    }
                 }
                 features.roadSigns?.let { roadSigns ->
                     composable(RoadSignsRoute) {
@@ -481,6 +514,8 @@ internal fun PrawkoApp(
                         onPlan = openPlan,
                         onTraining = if (premium == null) null else { { openPremiumScreen(PremiumTrainingRoute) } },
                         onSigns = openSigns,
+                        onTheory = openTheory,
+                        onTheoryTopics = openTheoryTopics,
                     )
                 }
                 composable(
@@ -540,6 +575,7 @@ internal fun PrawkoApp(
                         onBack = { navController.popBackStack() },
                         onReloadCatalog = planModel::reload,
                         premiumActive = activePremium,
+                        theory = features.theory?.content,
                         onPremium = openPremium,
                         onPlan = {
                             navController.popBackStack()

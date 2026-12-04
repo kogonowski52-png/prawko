@@ -1,0 +1,56 @@
+{
+  "id": "podstawy-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 17 ust. 1–2 oraz § 44 ust. 1",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Droga jednokierunkowa",
+      "body": "D-3 oznacza początek lub kontynuację drogi albo jezdni, na której ruch odbywa się w jednym kierunku.",
+      "figure": {
+        "signId": "D-3",
+        "caption": "D-3 · Droga jednokierunkowa"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Zakaz wjazdu",
+      "body": "B-2 zakazuje wjazdu od strony, od której ustawiono znak. Tabliczka „Nie dotyczy” może wskazać pojazdy objęte wyjątkiem.",
+      "figure": {
+        "signId": "B-2",
+        "caption": "B-2 · Zakaz wjazdu"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Dwa końce tej samej ulicy",
+      "body": "Dojeżdżasz do wylotu ulicy, gdzie widzisz B-2. Przy wjeździe z drugiego końca stoi D-3. Jedź do dopuszczonego wlotu. Wolne miejsce na ulicy nie zmienia zakazu przy Twoim wlocie."
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Co oznacza B-2 ustawiony przodem do Ciebie?",
+      "options": [
+        "Zakaz wjazdu od tej strony",
+        "Zakaz postoju na całej ulicy"
+      ],
+      "answer": 0,
+      "section": 1,
+      "feedback": "B-2 określa stronę, od której wjazd jest zabroniony."
+    },
+    {
+      "prompt": "Który znak informuje o jezdni jednokierunkowej?",
+      "options": [
+        "B-2",
+        "D-3"
+      ],
+      "answer": 1,
+      "section": 0,
+      "feedback": "D-3 oznacza początek lub kontynuację drogi jednokierunkowej."
+    }
+  ]
+}

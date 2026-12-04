@@ -1,0 +1,56 @@
+{
+  "id": "postoj-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 28 ust. 1–4",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Zakaz postoju",
+      "body": "B-35 zakazuje postoju. Jeżeli dopuszczono unieruchomienie dłuższe niż minuta, czas jest podany na znaku albo na tabliczce.",
+      "figure": {
+        "signId": "B-35",
+        "caption": "B-35 · Zakaz postoju"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Zakaz zatrzymywania się",
+      "body": "B-36 zakazuje zatrzymania. Zakazy B-35 i B-36 dotyczą strony drogi, po której ustawiono znak, z uwzględnieniem miejsc, w których oznakowanie dopuszcza postój lub zatrzymanie.",
+      "figure": {
+        "signId": "B-36",
+        "caption": "B-36 · Zakaz zatrzymywania się"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Kolejka przy sygnalizatorze",
+      "body": "Przy ulicy stoi B-36, a przed Tobą samochody zatrzymały się na czerwonym. Zatrzymaj się w kolejce. Zakaz nie dotyczy unieruchomienia wynikającego z warunków lub przepisów ruchu."
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Który znak zakazuje zatrzymywania się?",
+      "options": [
+        "B-35",
+        "B-36"
+      ],
+      "answer": 1,
+      "section": 1,
+      "feedback": "B-36 dotyczy zatrzymania, a B-35 postoju."
+    },
+    {
+      "prompt": "Czy B-36 zabrania zatrzymania się w korku?",
+      "options": [
+        "Tak",
+        "Nie"
+      ],
+      "answer": 1,
+      "section": 2,
+      "feedback": "Zakaz nie obejmuje unieruchomienia wynikającego z warunków ruchu."
+    }
+  ]
+}

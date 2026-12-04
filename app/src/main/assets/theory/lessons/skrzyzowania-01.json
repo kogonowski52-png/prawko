@@ -1,0 +1,52 @@
+{
+  "id": "skrzyzowania-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 36 ust. 1–2",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Ruch okrężny",
+      "body": "C-12 wskazuje, w którą stronę odbywa się ruch wokół wyspy lub placu.",
+      "figure": {
+        "signId": "C-12",
+        "caption": "C-12 · Ruch okrężny"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Odczytaj oba znaki",
+      "body": "C-12 razem z A-7 daje pierwszeństwo kierującym znajdującym się na skrzyżowaniu przed wjeżdżającymi. Sam C-12 określa kierunek ruchu."
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Pojazd jest już na rondzie",
+      "body": "Przed wlotem widzisz A-7 i C-12. Pojazd jadący po rondzie zbliża się do Twojego wlotu. Pozwól mu przejechać, zanim włączysz się do ruchu."
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Kto ma pierwszeństwo przy parze znaków C-12 i A-7?",
+      "options": [
+        "Kierujący wjeżdżający",
+        "Kierujący już na skrzyżowaniu"
+      ],
+      "answer": 1,
+      "section": 1,
+      "feedback": "Pierwszeństwo ma kierujący znajdujący się już na skrzyżowaniu."
+    },
+    {
+      "prompt": "Jaką informację daje sam C-12?",
+      "options": [
+        "Kierunek ruchu wokół wyspy",
+        "Nakaz zatrzymania w każdym przypadku"
+      ],
+      "answer": 0,
+      "section": 0,
+      "feedback": "C-12 określa kierunek ruchu okrężnego."
+    }
+  ]
+}

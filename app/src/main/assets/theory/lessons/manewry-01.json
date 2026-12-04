@@ -1,0 +1,56 @@
+{
+  "id": "manewry-01",
+  "revision": 1,
+  "citation": {
+    "source": "znaki-2019-2310",
+    "provision": "§ 86 ust. 3 i 5",
+    "checkedOn": "2026-12-04"
+  },
+  "sections": [
+    {
+      "kind": "CONCEPT",
+      "title": "Linia pojedyncza ciągła",
+      "body": "P-2 oddziela pasy o tym samym kierunku. Nie wolno przez nią przejeżdżać ani na nią najeżdżać.",
+      "figure": {
+        "signId": "P-2",
+        "caption": "P-2 · Linia pojedyncza ciągła"
+      }
+    },
+    {
+      "kind": "RULE",
+      "title": "Linia podwójna ciągła",
+      "body": "P-4 oddziela pasy o przeciwnych kierunkach. Zakazuje przejeżdżania przez linię i najeżdżania na nią.",
+      "figure": {
+        "signId": "P-4",
+        "caption": "P-4 · Linia podwójna ciągła"
+      }
+    },
+    {
+      "kind": "SITUATION",
+      "title": "Wolniejszy pojazd przed Tobą",
+      "body": "Na dwukierunkowej drodze dojeżdżasz do wolniejszego pojazdu. Żeby go minąć, trzeba byłoby przejechać przez P-4. Zaczekaj na odcinek pozwalający wykonać manewr zgodnie z zasadami."
+    }
+  ],
+  "quiz": [
+    {
+      "prompt": "Jakie pasy oddziela P-4?",
+      "options": [
+        "Pasy w przeciwnych kierunkach",
+        "Pasy w tym samym kierunku"
+      ],
+      "answer": 0,
+      "section": 1,
+      "feedback": "P-4 rozdziela przeciwne kierunki."
+    },
+    {
+      "prompt": "Czy wolno najechać na P-2 przy zmianie pasa?",
+      "options": [
+        "Tak, gdy drugi pas jest wolny",
+        "Nie"
+      ],
+      "answer": 1,
+      "section": 0,
+      "feedback": "P-2 zabrania również najeżdżania na linię."
+    }
+  ]
+}

@@ -61,6 +61,7 @@ import pl.prawko.app.ui.progress.formatAttemptDate
 import pl.prawko.app.ui.progress.isScoredAttempt
 import pl.prawko.app.ui.progress.outcomeLabel
 import pl.prawko.app.ui.signs.RoadSignsShortcut
+import pl.prawko.app.ui.theory.TheoryShortcut
 import pl.prawko.app.ui.study.StudyCollection
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
@@ -84,6 +85,7 @@ internal fun DashboardDestination(
     onSettings: () -> Unit,
     onResult: (String) -> Unit,
     onSigns: (() -> Unit)? = null,
+    onTheory: (() -> Unit)? = null,
 ) {
     val progress by model.study.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
@@ -107,6 +109,7 @@ internal fun DashboardDestination(
         category = category,
         onCategories = onCategories,
         onSigns = onSigns,
+        onTheory = onTheory,
     )
 }
 
@@ -133,6 +136,7 @@ internal fun DashboardScreen(
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
     onSigns: (() -> Unit)? = null,
+    onTheory: (() -> Unit)? = null,
 ) {
     val totals = (progress as? ProgressLoad.Ready)?.data
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -146,6 +150,7 @@ internal fun DashboardScreen(
             item("brand") { DashboardHeader(category, onCategories, onSettings) }
             item("welcome") { ScreenTitle("Cześć!", description = "Wybierz, co chcesz dziś przećwiczyć.") }
             if (driverCenter != null) item("driver-center") { driverCenter() }
+            if (onTheory != null) item("theory-course") { TheoryShortcut(onTheory) }
             if (wide) {
                 item("overview") {
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
