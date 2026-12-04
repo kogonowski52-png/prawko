@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import pl.prawko.app.BuildConfig
+import pl.prawko.app.data.drivercenter.AndroidDriverReminders
+import pl.prawko.app.data.drivercenter.DriverCenterService
+import pl.prawko.app.data.drivercenter.LocalDriverCenterStore
+import pl.prawko.app.data.drivercenter.driverCenterPreferences
 import pl.prawko.app.data.premium.createPremiumServices
 import pl.prawko.app.data.importing.installBundledCatalog
 import pl.prawko.app.data.local.MIGRATION_1_2
@@ -43,6 +47,9 @@ class AppContainer(context: Context) {
         applicationScope.async {
             installBundledCatalog(appContext.assets, database, BuildConfig.PLAY_CATALOG_SHA256.ifEmpty { null })
         }
+    }
+    internal val driverCenter by lazy {
+        DriverCenterService(LocalDriverCenterStore(appContext.driverCenterPreferences), AndroidDriverReminders(appContext))
     }
     internal val premium by lazy { createPremiumServices(appContext, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
     internal val catalogPreview: CatalogPreview? by lazy { createCatalogPreview(appContext) { database } }
