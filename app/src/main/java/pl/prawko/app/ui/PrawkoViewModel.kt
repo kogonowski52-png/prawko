@@ -21,6 +21,7 @@ import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.PremiumPlanSettings
+import pl.prawko.app.domain.study.StudySpeechRate
 
 data class PrawkoUiState(
     val preferences: UserPreferences? = null,
@@ -67,6 +68,10 @@ class PrawkoViewModel(
     fun setStudyGoal(goal: StudyGoal) = savePreference { preferencesRepository.setStudyGoal(goal) }
 
     fun setPremiumPlan(plan: PremiumPlanSettings) = savePreference { preferencesRepository.setPremiumPlan(plan) }
+
+    fun setStudySpeechRate(rate: StudySpeechRate) = savePreference { preferencesRepository.setStudySpeechRate(rate) }
+
+    fun setAutomaticStudySpeech(enabled: Boolean) = savePreference { preferencesRepository.setAutomaticStudySpeech(enabled) }
 
     fun clearError() {
         preferenceWriteFailed.value = false

@@ -32,6 +32,8 @@ import pl.prawko.app.ui.progress.ProgressLoad
 import pl.prawko.app.ui.study.StudyHeader
 import pl.prawko.app.ui.study.StudyQuestion
 import pl.prawko.app.ui.study.StudyQuestionState
+import pl.prawko.app.ui.study.StudySpeechControlsConfig
+import pl.prawko.app.ui.study.rememberStudySpeechPlayer
 import pl.prawko.app.data.theory.TheoryContent
 import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
@@ -46,6 +48,7 @@ internal fun ReviewSessionScreen(
     premiumActive: Boolean = false,
     onPremium: () -> Unit = onBack,
     theory: TheoryContent? = null,
+    speech: StudySpeechControlsConfig? = null,
 ) {
     val sessionLoad by model.session.collectAsStateWithLifecycle()
     val catalog by model.questions.collectAsStateWithLifecycle()
@@ -58,6 +61,9 @@ internal fun ReviewSessionScreen(
         val session = (sessionLoad as? ProgressLoad.Ready)?.data
         val current = session?.current
         val question = (catalog as? ProgressLoad.Ready)?.data?.get(current?.questionId)
+        val speechPlayer = if (speech != null && question != null && session != null && !session.summary.completed &&
+            (!session.requiresPremium || premiumActive)
+        ) rememberStudySpeechPlayer() else null
 
         when {
             sessionLoad == ProgressLoad.Failed || catalog == ProgressLoad.Failed -> Column(content.padding(20.dp)) {
@@ -97,6 +103,8 @@ internal fun ReviewSessionScreen(
                     onFavorite = { model.toggleFavorite(question) },
                     modifier = content,
                     theory = theory,
+                    speech = speech,
+                    speechPlayer = speechPlayer,
                     reviewLabel = when (current.kind) {
                         ReviewKind.NEW -> "Nowe pytanie"
                         ReviewKind.MISTAKE -> "Powtórka po błędzie"

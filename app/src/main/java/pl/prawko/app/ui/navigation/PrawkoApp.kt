@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,6 +80,8 @@ import pl.prawko.app.data.premium.PremiumServices
 import pl.prawko.app.domain.premium.PremiumState
 import pl.prawko.app.domain.premium.BillingStatus
 import pl.prawko.app.domain.study.PremiumPlanSettings
+import pl.prawko.app.domain.study.StudySpeechRate
+import pl.prawko.app.domain.study.StudySpeechSettings
 import pl.prawko.app.domain.study.ReviewPlanOptions
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.StudyReviewRepository
@@ -118,6 +121,7 @@ import pl.prawko.app.ui.settings.MediaFolderScreen
 import pl.prawko.app.ui.settings.MediaDownloadScreen
 import pl.prawko.app.ui.settings.TestToolsScreen
 import pl.prawko.app.ui.study.StudyCollection
+import pl.prawko.app.ui.study.StudySpeechControlsConfig
 import pl.prawko.app.data.theory.TheoryFeature
 import pl.prawko.app.ui.theory.TheoryCourseDestination
 import pl.prawko.app.ui.theory.TheoryLessonDestination
@@ -185,6 +189,8 @@ internal fun PrawkoApp(
     onExamModeChange: (ExamMode) -> Unit = {},
     onStudyGoalChange: (StudyGoal) -> Unit = {},
     onPremiumPlanChange: (PremiumPlanSettings) -> Unit = {},
+    onStudySpeechRateChange: (StudySpeechRate) -> Unit = {},
+    onAutomaticStudySpeechChange: (Boolean) -> Unit = {},
     onCategoryChange: (LicenseCategory) -> Unit = {},
     openDriverExam: Boolean = false,
     onDriverExamOpened: () -> Unit = {},
@@ -199,6 +205,11 @@ internal fun PrawkoApp(
     val tab = AppTab.entries.firstOrNull { it.route == currentEntry?.destination?.route }
         ?.takeUnless { it == AppTab.EXAM && focusedExam == currentEntry?.id }
     val preferences = state.preferences
+    val speech by rememberUpdatedState(
+        StudySpeechControlsConfig(
+            preferences?.studySpeech ?: StudySpeechSettings(), onStudySpeechRateChange, onAutomaticStudySpeechChange,
+        ),
+    )
     val category = preferences?.category ?: LicenseCategory.B
     val progressModel: ProgressViewModel = viewModel(
         key = "main-progress:${category.name}:${state.datasetVersion.orEmpty()}",
@@ -432,7 +443,7 @@ internal fun PrawkoApp(
                     }
                     composable(TheoryTopicRoute, arguments = listOf(navArgument("topicId") { type = NavType.StringType })) { entry ->
                         TopicStudyDestination(state.datasetVersion, features, category, requireNotNull(entry.arguments?.getString("topicId")),
-                            onBack = { navController.popBackStack() }, onStats = { navController.selectTab(AppTab.PROGRESS) })
+                            onBack = { navController.popBackStack() }, onStats = { navController.selectTab(AppTab.PROGRESS) }, speech = speech)
                     }
                 }
                 features.roadSigns?.let { roadSigns ->
@@ -525,6 +536,7 @@ internal fun PrawkoApp(
                         onSigns = openSigns,
                         onTheory = openTheory,
                         onTheoryTopics = openTheoryTopics,
+                        speech = speech,
                     )
                 }
                 composable(
@@ -543,6 +555,7 @@ internal fun PrawkoApp(
                         initialMistakeIds = List(ids.length(), ids::getString).toSet(),
                         onBack = { navController.popBackStack() },
                         onStats = { navController.selectTab(AppTab.PROGRESS) },
+                        speech = speech,
                     )
                 }
                 composable(PlanRoute) {
@@ -585,6 +598,7 @@ internal fun PrawkoApp(
                         onReloadCatalog = planModel::reload,
                         premiumActive = activePremium,
                         theory = features.theory?.content,
+                        speech = speech,
                         onPremium = openPremium,
                         onPlan = {
                             navController.popBackStack()

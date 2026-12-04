@@ -17,6 +17,8 @@ import pl.prawko.app.domain.UserPreferences
 import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.PremiumPlanSettings
+import pl.prawko.app.domain.study.StudySpeechRate
+import pl.prawko.app.domain.study.StudySpeechSettings
 
 class DataStorePreferencesRepositoryTest {
     @get:Rule
@@ -39,10 +41,12 @@ class DataStorePreferencesRepositoryTest {
             repository.setExamMode(ExamMode.QUICK)
             repository.setStudyGoal(StudyGoal.INTENSIVE)
             repository.setPremiumPlan(PremiumPlanSettings(true, 36, 75))
+            repository.setStudySpeechRate(StudySpeechRate.FAST)
             repository.setCategory(LicenseCategory.C)
             assertEquals(StudyGoal.STANDARD, repository.preferences.first().studyGoal)
             assertEquals(PremiumPlanSettings(), repository.preferences.first().premiumPlan)
             repository.setStudyGoal(StudyGoal.LIGHT)
+            repository.setAutomaticStudySpeech(true)
         } finally {
             firstStoreJob.cancelAndJoin()
         }
@@ -54,10 +58,12 @@ class DataStorePreferencesRepositoryTest {
         val reopenedRepository = DataStorePreferencesRepository(reopenedStore)
         assertEquals(LicenseCategory.C, reopenedRepository.preferences.first().category)
         assertEquals(StudyGoal.LIGHT, reopenedRepository.preferences.first().studyGoal)
+        assertEquals(StudySpeechSettings(StudySpeechRate.FAST, true), reopenedRepository.preferences.first().studySpeech)
         reopenedRepository.setCategory(LicenseCategory.B)
         assertEquals(
             UserPreferences(onboardingCompleted = true, appearance = Appearance.DARK, examMode = ExamMode.QUICK, studyGoal = StudyGoal.INTENSIVE,
                 premiumPlan = PremiumPlanSettings(true, 36, 75),
+                studySpeech = StudySpeechSettings(StudySpeechRate.FAST, true),
             ),
             reopenedRepository.preferences.first(),
         )

@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,9 +66,11 @@ import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.MediaRepository
 import pl.prawko.app.domain.Question
+import pl.prawko.app.domain.QuestionMediaType
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.StudyProgressRepository
 import pl.prawko.app.domain.correctChoice
+import pl.prawko.app.domain.primaryMediaReference
 import pl.prawko.app.ui.components.AnswerChoices
 import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.ContentCard
@@ -107,6 +110,7 @@ internal fun StudyScreen(
     onTheoryTopics: (() -> Unit)? = null,
     theory: TheoryContent? = null,
     topicTitle: String? = null,
+    speech: StudySpeechControlsConfig? = null,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val content = Modifier.widthIn(max = 1_040.dp).fillMaxWidth()
@@ -132,7 +136,8 @@ internal fun StudyScreen(
             )
             StudyContent(
                 model, mediaRepository, isDemo, initialMistakeIds != null, onBack, onStats, content,
-                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category, onSigns, onTheory, onTheoryTopics, theory, topicTitle,
+                requestedCollection, onCollectionHandled, resumeStudy, onPlan, onTraining, category, onSigns, onTheory,
+                onTheoryTopics, theory, topicTitle, speech,
             )
         }
     }
@@ -158,9 +163,11 @@ private fun StudyContent(
     onTheoryTopics: (() -> Unit)?,
     theory: TheoryContent?,
     topicTitle: String?,
+    speech: StudySpeechControlsConfig?,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val series = state.series
+    val speechPlayer = if (speech != null && series != null && !series.completed) rememberStudySpeechPlayer() else null
     var askToLeave by rememberSaveable { mutableStateOf(false) }
     val selectRequested = {
         requestedCollection?.let { model.updateFilters(state.filters.copy(collection = it, type = null, points = null)) }
@@ -248,6 +255,8 @@ private fun StudyContent(
                     onFavorite = { model.toggleFavorite(question) },
                     modifier = modifier,
                     theory = theory,
+                    speech = speech,
+                    speechPlayer = speechPlayer,
                 )
             }
         }
@@ -489,6 +498,7 @@ internal data class StudyQuestionState(
 )
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun StudyQuestion(
     question: Question,
     state: StudyQuestionState,
@@ -501,6 +511,8 @@ internal fun StudyQuestion(
     modifier: Modifier,
     reviewLabel: String? = null,
     theory: TheoryContent? = null,
+    speech: StudySpeechControlsConfig? = null,
+    speechPlayer: StudySpeechPlayer? = null,
 ) {
     val feedback = remember { BringIntoViewRequester() }
     val correct = question.answers.correctChoice
@@ -538,9 +550,24 @@ internal fun StudyQuestion(
                     reviewLabel?.let { label ->
                         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
-                    Text(question.prompt, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(question.prompt, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(lineHeight = 32.sp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (speech != null && speechPlayer != null) StudySpeechButtons(question, speechPlayer, speech)
+                        QuestionReportButton(question)
+                    }
+                    if (speechPlayer != null) StudySpeechMessage(speechPlayer.status)
                 }
-                QuestionMediaContent(question = question, repository = mediaRepository, controls = true)
+                question.primaryMediaReference?.let { reference ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val label = when (reference.type) {
+                            QuestionMediaType.VIDEO -> "Film do pytania"
+                            QuestionMediaType.IMAGE -> "Zdjęcie do pytania"
+                            null -> "Materiał do pytania"
+                        }
+                        PrawkoSectionLabel(label)
+                        QuestionMediaContent(question = question, repository = mediaRepository, controls = true)
+                    }
+                }
             },
             answers = {
                 PrawkoSectionLabel(if (state.checked) "Sprawdzenie odpowiedzi" else "Wybierz odpowiedź")
@@ -550,11 +577,12 @@ internal fun StudyQuestion(
                     enabled = !state.selectionLocked,
                     checked = state.checked,
                     onSelect = onSelect,
+                    spacious = true,
                 )
                 if (state.checked) {
                     StudyFeedback(pickedCorrect, correct.label, Modifier.bringIntoViewRequester(feedback))
                     LaunchedEffect(Unit) { feedback.bringIntoView() }
-                    if (theory != null) TheoryAnswerExplanation(question, theory)
+                    TheoryAnswerExplanation(question, theory)
                 }
                 if (state.favoriteError) {
                     Text(

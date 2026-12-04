@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -280,6 +281,21 @@ class PrawkoNavigationTest {
     }
 
     @Test
+    fun speechPreferencesUpdateThroughTheStudyDestination() {
+        showApp(UserPreferences(onboardingCompleted = true), demo = true)
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Rozpocznij naukę").performClick()
+        awaitText("Ustawienia lektora").performScrollTo().performClick()
+        compose.onNodeWithText("1,5×").performClick().assertIsSelected()
+        val automatic = "Automatycznie czytaj następne pytanie"
+        compose.onNodeWithContentDescription(automatic).performClick().assertIsOn()
+        compose.onNodeWithText("Gotowe").performClick()
+        awaitText("Ustawienia lektora").performScrollTo().performClick()
+        compose.onNodeWithText("1,5×").assertIsSelected()
+        compose.onNodeWithContentDescription(automatic).assertIsOn()
+    }
+
+    @Test
     fun selectedQuickModeIsRememberedAndStartsWithAvailableAnswers() {
         showApp(UserPreferences(onboardingCompleted = true), demo = true)
         compose.onNodeWithText("Egzamin").performClick()
@@ -512,6 +528,12 @@ class PrawkoNavigationTest {
                         onErrorShown = {},
                         onStudyGoalChange = { preferences.value = preferences.value.copy(studyGoal = it) },
                         onPremiumPlanChange = { preferences.value = preferences.value.copy(premiumPlan = it) },
+                        onStudySpeechRateChange = {
+                            preferences.value = preferences.value.copy(studySpeech = preferences.value.studySpeech.copy(rate = it))
+                        },
+                        onAutomaticStudySpeechChange = {
+                            preferences.value = preferences.value.copy(studySpeech = preferences.value.studySpeech.copy(automatic = it))
+                        },
                         onCategoryChange = { preferences.value = preferences.value.copy(category = it) },
                     )
                 }
