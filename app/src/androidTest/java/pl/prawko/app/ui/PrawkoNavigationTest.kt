@@ -1,6 +1,5 @@
 package pl.prawko.app.ui
 
-import android.content.Context
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -22,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToLog
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -99,8 +99,10 @@ class PrawkoNavigationTest {
 
     @Test
     fun integratedModulesKeepDashboardAndStudyRoutesAvailable() {
-        val assets = RoadSignsAssets(ApplicationProvider.getApplicationContext<Context>().assets)
-        val signs = RoadSignsFeature(RoadSignsRepository(database), assets::catalog, assets::bitmap)
+        val assets = RoadSignsAssets(InstrumentationRegistry.getInstrumentation().targetContext.assets)
+        val catalog = runBlocking { requireNotNull(assets.catalog()) }
+        assertEquals(380, catalog.signs.size)
+        val signs = RoadSignsFeature(RoadSignsRepository(database), { catalog }, assets::bitmap)
         val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
         val premium = PremiumServices(TestBilling()) { PlayCode.ERROR }
         showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = premium, driverCenter = driverCenter, roadSigns = signs)
