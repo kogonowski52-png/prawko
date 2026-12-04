@@ -55,12 +55,4 @@ Zrzuty pochodzą z emulatora Android 15. Termin egzaminu wprowadzono na potrzeby
 
 Na Samsungu dodaj testowy termin, włącz przypomnienia, sprawdź powiadomienie i otwórz z niego **Mój egzamin**. Sprawdź odmowę zgody na powiadomienia, restart urządzenia oraz zmianę strefy telefonu. W trybie samolotowym sprawdź termin, checklistę i poradnik. Sprawdź również TalkBack i większy tekst na ekranie Centrum.
 
-Gałąź `feature/zdajko-1-6-driver-center` wychodzi z 1.4. Lokalnie połączono kod ze stanem gałęzi znaków `74c7c74` i sprawdzono kompilację debug oraz testy JVM. Po ukończeniu wersji 1.5 utwórz gałąź integracyjną ze zweryfikowanego commita 1.5 zawierającego znaki.
-
-```powershell
-git fetch origin
-git switch -c integration/zdajko-1-6 origin/feature/zdajko-1-5-road-signs
-git merge --no-ff origin/feature/zdajko-1-6-driver-center
-```
-
-W gałęzi integracyjnej uruchom migrację z bazy wersji 1.5 oraz test aktualizacji na kopii danych. Sprawdź moduł znaków i Centrum kierowcy, przełączenie kategorii, zapis postępów, multimedia i stan Premium. Centrum ma własny DataStore, a migracje Room pochodzą z bazy aplikacji. Nazwę wydania `1.6.0` i kolejny `versionCode` ustaw po integracji. Przesłanie do Play Console wykonuje właściciel aplikacji.
+Kod połączono z katalogiem znaków na gałęzi `integration/zdajko-1-5-1-6`. Centrum ma własny DataStore, a migracje Room pochodzą z bazy aplikacji. [Wyniki integracji i test na Samsungu](zdajko-integracja-1.5-1.6.md)

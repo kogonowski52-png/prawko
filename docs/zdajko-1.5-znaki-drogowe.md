@@ -69,7 +69,7 @@ py -3 .\tools\road_signs_catalog.py validate --directory "$znaki\road-signs"
 
 Dla plików z osobną udokumentowaną licencją (`EXPLICIT_LICENSE`) umieść zatwierdzone PNG pod `images/<sha256>.png` i uzupełnij `path` oraz `sha256` w `catalog.json`. Po udanej kontroli przenieś gotowy folder `road-signs` do `app/src/main/assets/road-signs`. Jeżeli plik wejściowy jest SVG, najpierw wyrenderuj zweryfikowaną grafikę jako statyczne PNG, zachowując kolory i proporcje oraz pomijając odwołania sieciowe. Limit grafiki to 512 KiB i 900 × 900 pikseli, a zbiorczy limit grafik to 32 MiB.
 
-## Testy i połączenie z wersją wszystkich kategorii
+## Testy i integracja
 
 ```powershell
 py -3 .\tools\road_signs_catalog.py validate --directory .\app\src\main\assets\road-signs
@@ -78,14 +78,4 @@ py -3 -m unittest discover -s tools/tests -v
 .\gradlew.bat -PprawkoLocalPreview=true :app:connectedDebugAndroidTest
 ```
 
-1. Dokończ weryfikację multimediów kategorii w wydaniu 1.4 i zachowaj jego prywatny `questions.json` na potrzeby przyszłej kompilacji. Przygotowanie znaków korzysta z osobnego folderu i osobnych zasobów. [Instrukcja 1.4](zdajko-1.4-kategorie.md)
-2. Gdy `main` zawiera zatwierdzony kod 1.4, odśwież go i utwórz gałąź integracyjną. Zastosuj zmiany z gałęzi znaków przez Pull Request lub na tej gałęzi roboczej. W razie konfliktu połącz odrębne ścieżki nawigacji, zachowaj migracje w ich kolejności i sprawdź wygenerowany `9.json` z ostatnim schematem opublikowanej wersji.
-
-   ```powershell
-   git fetch origin
-   git switch -c integration/zdajko-1-5 origin/main
-   git merge --no-ff origin/feature/zdajko-1-5-road-signs
-   ```
-
-3. Powtórz walidację, lint i test aktualizacji APK na kopii danych. Sprawdź kategorię B oraz jedną z dodatkowych kategorii z gotowymi mediami, pobrane wcześniej multimedia, wznowienie nauki i stan Premium. Włącz tryb samolotowy i przejdź katalog znaków, quiz i historię. Na Samsungu sprawdź grafiki wraz z treścią w każdej grupie oraz quiz z TalkBack i większą czcionką.
-4. Dopiero po zatwierdzeniu źródeł i ukończeniu prac 1.4 przenieś gałąź integracyjną do `main`. Wyczyść konflikty wersjonowania w konfiguracji wydania, wybierz `1.5.0` i `versionCode` większy niż ostatni użyty w Play Console. Wysyłkę AAB do testów zamkniętych zatwierdza ręcznie właściciel aplikacji.
+Katalog znaków połączono z Centrum kierowcy na gałęzi `integration/zdajko-1-5-1-6`. Zasoby znaków mają własny folder. Weryfikacja multimediów kolejnych kategorii jest osobnym etapem. [Wyniki integracji i test na Samsungu](zdajko-integracja-1.5-1.6.md) · [Przygotowanie multimediów](zdajko-1.4-kategorie.md)
