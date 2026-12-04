@@ -50,7 +50,7 @@ Uzgadnianie przypomnień przy wznowieniu aplikacji wykonuje się w tle. Porówna
 | 1.5 | 12,324 s · 12,162 s · 12,352 s | 12,324 s |
 | Integracja 1.6 | 11,604 s · 13,125 s · 12,592 s | 12,592 s |
 
-Mediany dzieli 0,268 s, a zakresy prób częściowo się pokrywają. Powtórzenie pomiaru na Samsungu pozwoli ocenić wpływ na czas startu na urządzeniu fizycznym.
+Mediany dzieli 0,268 s, a zakresy prób częściowo się pokrywają. Pomiary wykonano przed poprawką wątku nawigacji. Powtórzenie pomiaru na Samsungu pozwoli ocenić wpływ na czas startu na urządzeniu fizycznym.
 
 ## Zrzuty z wersji zintegrowanej
 
@@ -67,7 +67,7 @@ Kompilacje `assembleDebug` i `assembleRelease` oraz oba zadania Android Lint zak
 
 W kilku przebiegach na emulatorze Android 15 zaliczono 51 z 51 testów instrumentowanych wariantu podglądu. Sprawdzono wspólną nawigację, oba nowe moduły, zapis i migracje danych, pełną sesję inteligentnych powtórek, egzamin, historię, ulubione, dostęp do Treningu PRO z testowym repozytorium Premium oraz pobieranie, pamięć podręczną i odtwarzanie multimediów. Testy układu objęły szerokości 320, 600 i 960 dp. Po przekroczeniu limitu czasu całej serii uruchamiano scenariusze w mniejszych grupach. Próby zakupu i przywrócenia dostępu na koncie Google Play należą do testu na telefonie.
 
-Scenariusz inteligentnych powtórek po zmianie przewijania testowego na gesty użytkownika przeszedł na emulatorze. W innym przebiegu AndroidX zgłosił błąd cyklu życia podczas zamykania aktywności testowej. Sprawdzenie wznawiania na Samsungu znajduje się na liście prób przed wydaniem.
+Testy ujawniły, że po odczycie sesji z Room nawigacja mogła wznowić się na wątku roboczym i zostawić niepełny wpis na stosie ekranów. Po ustawieniu jawnego powrotu na główny wątek Androida scenariusz inteligentnych powtórek przeszedł ponownie. Test korzysta z gestów do przewijania ekranu. Sprawdzenie wznawiania na Samsungu znajduje się na liście prób przed wydaniem.
 
 ```powershell
 py -3 .\tools\road_signs_catalog.py validate --directory .\app\src\main\assets\road-signs

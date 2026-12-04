@@ -61,6 +61,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -228,7 +229,8 @@ internal fun PrawkoApp(
         },
     )
     LaunchedEffect(planModel, planOptions) { planModel.setGoal(planOptions) }
-    val screenScope = rememberCoroutineScope()
+    // Navigation must resume on Android's UI thread after a repository call suspends.
+    val screenScope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val driver = features.driverCenter
     val tabs = AppTab.entries.filter { it != AppTab.DRIVER || driver != null }
     var dashboardExamRequested by rememberSaveable { mutableStateOf(false) }
