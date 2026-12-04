@@ -1,5 +1,6 @@
 package pl.prawko.app.ui
 
+import android.content.Context
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -41,6 +42,7 @@ import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.local.RoomStudyReviewRepository
 import pl.prawko.app.data.media.LocalMediaRepository
 import pl.prawko.app.data.premium.PremiumServices
+import pl.prawko.app.data.signs.RoadSignsAssets
 import pl.prawko.app.data.signs.RoadSignsRepository
 import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.premium.BillingRepository
@@ -93,6 +95,29 @@ class PrawkoNavigationTest {
         compose.onNodeWithText("Nauka").performClick()
         compose.onNodeWithText("Znaki drogowe").performScrollTo().performClick()
         awaitText("Katalog znaków w przygotowaniu").assertIsDisplayed()
+    }
+
+    @Test
+    fun integratedModulesKeepDashboardAndStudyRoutesAvailable() {
+        val assets = RoadSignsAssets(ApplicationProvider.getApplicationContext<Context>().assets)
+        val signs = RoadSignsFeature(RoadSignsRepository(database), assets::catalog, assets::bitmap)
+        val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
+        showApp(UserPreferences(onboardingCompleted = true), demo = true, driverCenter = driverCenter, roadSigns = signs)
+
+        val dashboard = compose.onNodeWithTag("dashboard")
+        dashboard.performScrollToNode(hasText("Znaki drogowe"))
+        compose.onNodeWithText("Znaki drogowe").performClick()
+        awaitText("0 z 380").assertIsDisplayed()
+        awaitText("Aktualność przepisów wymaga potwierdzenia przed wydaniem.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+
+        dashboard.performScrollToNode(hasText("Centrum kierowcy"))
+        compose.onNodeWithText("Centrum kierowcy").performClick()
+        awaitText("Sprawy urzędowe i przygotowanie do egzaminu.").assertIsDisplayed()
+        compose.onNodeWithText("Nauka").performClick()
+        awaitText("Wszystkie pytania").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Znaki drogowe").performScrollTo().performClick()
+        awaitText("0 z 380").assertIsDisplayed()
     }
 
     @Test

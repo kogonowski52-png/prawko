@@ -6,7 +6,7 @@ Wyniki, błędy i postępy wszystkich znaków są wspólne dla kategorii prawa j
 
 ## Katalog w aplikacji
 
-Katalog `pl-2026-02-19` zawiera **380 oznaczeń z aktualnego załącznika do rozporządzenia** i **380 urzędowych grafik**. Obejmuje 13 grup. Grafiki i tekst zajmują około 10 MiB i są dostępne po instalacji aplikacji. Każda grafika ma adres oryginalnej strony PDF, sumę SHA-256 oraz opis wyglądu dla TalkBack. Opisy w quizie podają widoczne cechy wzoru. Nazwa i kod pojawiają się w opisie grafiki po sprawdzeniu odpowiedzi.
+Katalog `pl-2026-02-19` zawiera **380 oznaczeń i 380 urzędowych grafik** porównanych z załącznikiem do rozporządzenia i nowelizacjami dostępnymi w przekazanych PDF-ach. Aktualność przepisów wymaga potwierdzenia przed wydaniem. Katalog obejmuje 13 grup. Grafiki i tekst zajmują około 10 MiB i są dostępne po instalacji aplikacji. Każda grafika ma adres oryginalnej strony PDF, sumę SHA-256 oraz opis wyglądu dla TalkBack. Opisy w quizie podają widoczne cechy wzoru. Nazwa i kod pojawiają się w opisie grafiki po sprawdzeniu odpowiedzi.
 
 | Grupa | Liczba |
 | --- | ---: |
@@ -28,7 +28,7 @@ W trybach z czterema odpowiedziami dostępnych jest 370 znaków. Dziesięć ozna
 
 Zrzuty pokazują wyszukanie urzędowego znaku A-7 i quiz rozwiązany na emulatorze Androida w trybie samolotowym. [Start modułu](obrazy/zdajko-1.5/znaki-start.png) · [Karta znaku](obrazy/zdajko-1.5/znaki-szczegoly.png) · [Quiz](obrazy/zdajko-1.5/znaki-quiz.png) · [Wynik](obrazy/zdajko-1.5/znaki-wynik.png)
 
-Kompletność porównano 3 grudnia 2026 r. z tekstem jednolitym i czterema nowelizacjami z urzędowych PDF-ów przekazanych do opracowania. Wzory przejściowe opisują warunki przy właściwych znakach E, z uwzględnieniem §§ 2–3 zmiany z 2026 r. Zestaw grafik pokazuje wzory z aktualnego załącznika. Przed publikacją sprawdź relacje aktu w ELI. Bezpośrednie wejście na oficjalne strony w środowisku kompilacji zwracało HTTP 403. [Ministerstwo Infrastruktury](https://www.gov.pl/web/infrastruktura/znaki-i-sygnaly-drogowe) · [Tekst jednolity Dz.U. 2019 poz. 2310](https://eli.gov.pl/eli/DU/2019/2310/ogl) · [Nowelizacja Dz.U. 2026 poz. 133](https://eli.gov.pl/eli/DU/2026/133/ogl)
+Kompletność porównano 3 grudnia 2026 r. z tekstem jednolitym i czterema nowelizacjami z urzędowych PDF-ów przekazanych do opracowania. Wzory przejściowe opisują warunki przy właściwych znakach E, z uwzględnieniem §§ 2–3 zmiany z 2026 r. Bezpośrednie wejście na oficjalne strony w środowisku kompilacji zwracało HTTP 403. Przed publikacją sprawdź relacje aktu w ELI i ewentualne późniejsze zmiany. [Ministerstwo Infrastruktury](https://www.gov.pl/web/infrastruktura/znaki-i-sygnaly-drogowe) · [Tekst jednolity Dz.U. 2019 poz. 2310](https://eli.gov.pl/eli/DU/2019/2310/ogl) · [Nowelizacja Dz.U. 2026 poz. 133](https://eli.gov.pl/eli/DU/2026/133/ogl)
 
 Grafiki to wycinki urzędowych wzorów, objętych art. 4 pkt 1 i 2 ustawy o prawie autorskim i prawach pokrewnych. Ponowne wycięcie wszystkich rysunków z zapisanych prostokątów w PyMuPDF 1.26.6 dało te same pliki PNG, bajt po bajcie. [Przepisy o prawie autorskim](https://eli.gov.pl/eli/DU/1994/83/ogl) · [Wykaz kodów](dane/zdajko-1.5/codes.txt) · [Strony, współrzędne i sumy SHA-256 grafik](dane/zdajko-1.5/figures.csv) · [Sumy SHA-256 dokumentów](dane/zdajko-1.5/source-digests.csv)
 

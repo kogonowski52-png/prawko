@@ -183,6 +183,8 @@ private fun SignsProgressCard(
         }
         ProgressTrack(seen.toFloat() / catalog.signs.size, "Poznane znaki: $seen z ${catalog.signs.size}")
         if (!catalog.isComplete) Text("Katalog częściowy", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Aktualność przepisów wymaga potwierdzenia przed wydaniem.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (current != null) Text("Rozpoczęty quiz · pytanie ${current.position + 1} z ${current.questions.size}", style = MaterialTheme.typography.bodyMedium)
         PrawkoPrimaryButton(
             if (current == null) "Rozpocznij quiz" else "Wznów quiz",

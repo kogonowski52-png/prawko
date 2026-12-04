@@ -2,6 +2,7 @@ package pl.prawko.app.data.importing
 
 import android.content.res.AssetManager
 import android.database.sqlite.SQLiteException
+import android.os.SystemClock
 import android.util.Log
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -15,6 +16,7 @@ internal const val CatalogAssetPath = "catalog/questions.json"
 private const val CatalogLogTag = "PrawkoCatalog"
 
 internal suspend fun installBundledCatalog(assets: AssetManager, database: PrawkoDatabase, playCatalogSha: String? = null) {
+    val started = SystemClock.elapsedRealtime()
     try {
         if (playCatalogSha != null) {
             val installed = database.questionDao().dataset(HostedMediaVersion)
@@ -27,12 +29,14 @@ internal suspend fun installBundledCatalog(assets: AssetManager, database: Prawk
             return
         }
         val parsed = if (playCatalogSha == null) parseCatalog(input) else readPlayCatalog(input, playCatalogSha)
+        val parsedAt = SystemClock.elapsedRealtime()
         val (bundle, payloadSha256) = parsed
         if (database.installCatalog(bundle, payloadSha256)) {
             Log.i(
                 CatalogLogTag,
                 "Zainstalowano katalog ${bundle.datasetVersion} ${bundle.source}, " +
-                    "kategoria ${bundle.category}, pytania: ${bundle.questions.size}",
+                    "kategoria ${bundle.category}, pytania: ${bundle.questions.size}, " +
+                    "weryfikacja ${parsedAt - started} ms, zapis ${SystemClock.elapsedRealtime() - parsedAt} ms",
             )
         }
     } catch (failure: Exception) {

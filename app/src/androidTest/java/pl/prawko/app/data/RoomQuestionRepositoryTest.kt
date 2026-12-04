@@ -115,6 +115,35 @@ class RoomQuestionRepositoryTest {
     }
 
     @Test
+    fun allTheoryCategoriesUseTheirOwnQuestionsAndShareCommonRows() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(appContext, PrawkoDatabase::class.java).build()
+        try {
+            val dao = database.questionDao()
+            val categories = LicenseCategory.entries.map { it.name }
+            assertEquals(11, categories.size)
+            val demo = demoCatalog()
+            val shared = demo.questions.single().copy(id = "DEMO-shared", categories = categories)
+            val exclusive = categories.map { category -> shared.copy(id = "DEMO-$category", categories = listOf(category)) }
+            val bundle = demo.copy(category = null, enabledCategories = categories.toSet(), questions = listOf(shared) + exclusive)
+            assertTrue(database.installCatalog(bundle, HASH, activateDemo = true))
+            assertFalse(database.installCatalog(bundle, HASH, activateDemo = true))
+            assertEquals(12, dao.questionCount(bundle.datasetVersion))
+            val summaries = dao.observeCategorySummaries(DatasetSource.DEMO).first().associateBy { it.category }
+            assertEquals(categories.toSet(), summaries.keys)
+            for (category in LicenseCategory.entries) {
+                val repository = RoomQuestionRepository(dao, DatasetSource.DEMO, category)
+                assertEquals(2, summaries.getValue(category.name).questionCount)
+                assertEquals(bundle.datasetVersion, repository.activeDatasetVersion.first())
+                val questions = repository.observeQuestions(bundle.datasetVersion).first()
+                assertEquals(setOf(shared.id, "DEMO-${category.name}"), questions.map { it.id }.toSet())
+                assertTrue(questions.all { it.category == category })
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun failedInsertRollsBackWholeVersion() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(appContext, PrawkoDatabase::class.java).build()
         try {

@@ -75,6 +75,17 @@ class CatalogJsonTest {
     }
 
     @Test
+    fun preservesPolishTextAndSupplementaryCharactersAndRejectsForbiddenControls() {
+        fun parsePrompt(escaped: String) = parseCatalog(demoBundle().replace("Treść DEMO", escaped).byteInputStream())
+            .bundle.questions.single().prompt
+
+        assertEquals("DEMO · Żółć\t\r\n\uD83D\uDE97", parsePrompt("DEMO · Żółć\\t\\r\\n\\uD83D\\uDE97"))
+        for (escaped in listOf("DEMO\\u0000", "DEMO\\u001f", "DEMO\\u007f", "DEMO\\u009f", "DEMO\\uD83D", "DEMO\\uDE97", " \\t")) {
+            assertThrows(IllegalArgumentException::class.java) { parsePrompt(escaped) }
+        }
+    }
+
+    @Test
     fun appliesTheSizeLimitToAllBytesIncludingTrailingWhitespace() {
         val bundle = demoBundle().toByteArray()
         assertEquals("demo-1", parseCatalog(padded(bundle, 32 * 1024 * 1024)).bundle.datasetVersion)
