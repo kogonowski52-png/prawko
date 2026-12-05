@@ -1,5 +1,9 @@
 package pl.prawko.app.data
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.okio.OkioStorage
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -7,6 +11,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -24,14 +30,26 @@ class DataStorePreferencesRepositoryTest {
     @get:Rule
     val folder = TemporaryFolder()
 
+    // FileStorage in DataStore 1.2.0 cannot replace an existing file on Windows.
+    // Keep real persistent storage and the same assertions, using NIO-backed
+    // OkioStorage for Windows JVM tests. Android production storage is unchanged.
+    private fun createStore(file: File, scope: CoroutineScope): DataStore<Preferences> =
+        if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+            PreferenceDataStoreFactory.create(
+                storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) { file.absoluteFile.toOkioPath() },
+                scope = scope,
+                migrations = emptyList(),
+                corruptionHandler = null,
+            )
+        } else {
+            PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
+        }
+
     @Test
     fun onboardingAppearanceExamModeAndDailyGoalSurviveReopeningPreferences() = runTest {
         val file = File(folder.root, "prawko.preferences_pb")
         val firstStoreJob = Job()
-        val firstStore = PreferenceDataStoreFactory.create(
-            scope = CoroutineScope(coroutineContext + firstStoreJob),
-            produceFile = { file },
-        )
+        val firstStore = createStore(file, CoroutineScope(coroutineContext + firstStoreJob))
 
         try {
             val repository = DataStorePreferencesRepository(firstStore)
@@ -51,10 +69,7 @@ class DataStorePreferencesRepositoryTest {
             firstStoreJob.cancelAndJoin()
         }
 
-        val reopenedStore = PreferenceDataStoreFactory.create(
-            scope = backgroundScope,
-            produceFile = { file },
-        )
+        val reopenedStore = createStore(file, backgroundScope)
         val reopenedRepository = DataStorePreferencesRepository(reopenedStore)
         assertEquals(LicenseCategory.C, reopenedRepository.preferences.first().category)
         assertEquals(StudyGoal.LIGHT, reopenedRepository.preferences.first().studyGoal)
@@ -72,7 +87,7 @@ class DataStorePreferencesRepositoryTest {
     @Test
     fun qaFallsBackToBForHiddenOrUnavailableChoicesAndKeepsCategoryPreferences() = runTest {
         val file = File(folder.root, "qa.preferences_pb")
-        val store = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        val store = createStore(file, backgroundScope)
         val legacy = DataStorePreferencesRepository(store)
         legacy.setStudyGoal(StudyGoal.INTENSIVE)
         legacy.setCategory(LicenseCategory.A1)
