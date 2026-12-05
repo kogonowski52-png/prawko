@@ -1,0 +1,35 @@
+server {
+    listen 80;
+    server_name promo.example.com;
+    return 308 https://promo.example.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name promo.example.com;
+    ssl_certificate /etc/letsencrypt/live/promo.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/promo.example.com/privkey.pem;
+    root /srv/zdajko-promo/public;
+    client_max_body_size 16k;
+    add_header Strict-Transport-Security 'max-age=31536000' always;
+
+    location = / {
+        rewrite ^ /index.php last;
+    }
+
+    location ~ ^/(index|api)\.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_AUTHORIZATION $http_authorization;
+        fastcgi_pass unix:/run/php/zdajko-promo.sock;
+    }
+
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    location / {
+        return 404;
+    }
+}

@@ -66,6 +66,7 @@ internal fun SettingsScreen(
     showOffline: Boolean = true,
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
+    premiumDetails: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 640.dp && LocalDensity.current.fontScale <= 1.3f
@@ -84,6 +85,7 @@ internal fun SettingsScreen(
                     if (premiumActive) "Premium aktywne" else "Pełny dostęp, pakiety czasowe i przywracanie zakupu", accent = true,
                 )
             }
+            premiumDetails?.invoke()
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {

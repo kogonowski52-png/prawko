@@ -99,7 +99,7 @@ class AppContainer(context: Context) {
 
     internal fun studyProgress(category: LicenseCategory) = RoomStudyProgressRepository(database, category)
     internal fun studyReviews(progress: RoomStudyProgressRepository) = RoomStudyReviewRepository(database, progress)
-    internal fun exams(category: LicenseCategory) = RoomExamRepository(database, category, premium?.billing?.let { it::hasAccess })
+    internal fun exams(category: LicenseCategory) = RoomExamRepository(database, category, premium?.let { it::hasAccess })
     internal fun trialQuota() = database.examAttemptDao().observeTrialQuota()
     internal val mediaRepository by lazy { createMediaRepository(appContext) }
     internal val mediaFolderImport by lazy { MediaFolderImport(appContext, mediaRepository) }

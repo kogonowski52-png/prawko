@@ -23,13 +23,17 @@ val qaCatalogSha = providers.gradleProperty("prawkoQaCatalogSha256")
     .getOrElse("da7d6eaf2a7628cc7e66f6f90d79f58985e1ebb66e2426f5ce86e0b115174aae").trim().lowercase()
 val debugMediaNetwork = previewMode || qaMode
 val playVersionCode = providers.gradleProperty("prawkoPlayVersionCode").orElse("0").map(String::toInt)
-val playVersionName = providers.gradleProperty("prawkoPlayVersionName").getOrElse("1.4.0")
+val playVersionName = providers.gradleProperty("prawkoPlayVersionName").getOrElse("2.0.0")
 val playCatalogSha = providers.gradleProperty("prawkoPlayCatalogSha256").getOrElse("").trim().lowercase()
 val privacyUrl = providers.gradleProperty("prawkoPlayPrivacyUrl").getOrElse("").trim()
 val premiumVerifyUrl = providers.gradleProperty("prawkoPremiumVerifyUrl")
     .orElse(providers.environmentVariable("PRAWKO_PREMIUM_VERIFY_URL")).getOrElse("").trim()
 val premiumPublicKey = providers.gradleProperty("prawkoPremiumPublicKey")
     .orElse(providers.environmentVariable("PRAWKO_PREMIUM_PUBLIC_KEY")).getOrElse("").trim()
+val promoUrl = providers.gradleProperty("prawkoPromoUrl")
+    .orElse(providers.environmentVariable("PRAWKO_PROMO_URL")).getOrElse("").trim()
+val promoPublicKey = providers.gradleProperty("prawkoPromoPublicKey")
+    .orElse(providers.environmentVariable("PRAWKO_PROMO_PUBLIC_KEY")).getOrElse("").trim()
 val rightsConfirmed = providers.gradleProperty("prawkoPlayRightsConfirmed").getOrElse("false")
 val stableVersionCode = providers.gradleProperty("prawkoPreviewVersionCode").map(String::toInt)
     .map { code -> code.also { require(it in 1..2_100_000_000) { "Invalid prawkoPreviewVersionCode" } } }
@@ -50,6 +54,21 @@ require(!qaMode || providers.environmentVariable("GITHUB_ACTIONS").orNull != "tr
 require(!qaMode || Regex("[a-f0-9]{64}").matches(qaCatalogSha)) { "prawkoQaCatalogSha256 requires 64 hex digits." }
 require(catalogPath == null || (!demoMode && !previewMode)) {
     "Bundled catalogs cannot be combined with prawkoDemo or prawkoLocalPreview"
+}
+if (playRelease || qaMode) {
+    require(promoUrl.isEmpty() == promoPublicKey.isEmpty()) { "Configure both promo service values or leave both empty." }
+    if (promoUrl.isNotEmpty()) {
+        val uri = URI(promoUrl)
+        require(uri.scheme == "https" && uri.host != null && uri.userInfo == null && uri.fragment == null && uri.query == null) {
+            "Set a direct HTTPS endpoint for promo codes without credentials or URL parameters."
+        }
+        val key = runCatching {
+            KeyFactory.getInstance("RSA").generatePublic(
+                X509EncodedKeySpec(Base64.getDecoder().decode(promoPublicKey)),
+            ) as RSAPublicKey
+        }.getOrNull()
+        require(key != null && key.modulus.bitLength() >= 2048) { "Set a valid Base64 DER promo public key of at least 2048 bits." }
+    }
 }
 if (playRelease) {
     require(premiumVerifyUrl.isEmpty() == premiumPublicKey.isEmpty()) { "Configure both Premium verifier values or leave both empty." }
@@ -86,10 +105,12 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1
-        versionName = "1.5.0"
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "PRAWKO_DEMO", "false")
         buildConfigField("boolean", "PRAWKO_QA", "false")
+        buildConfigField("String", "PROMO_URL", buildConfigString(if (playRelease || qaMode) promoUrl else ""))
+        buildConfigField("String", "PROMO_PUBLIC_KEY", buildConfigString(if (playRelease || qaMode) promoPublicKey else ""))
         buildConfigField("String", "QA_CATALOG_SHA256", "\"\"")
         buildConfigField("String", "PLAY_CATALOG_SHA256", "\"\"")
         buildConfigField("String", "PLAY_PRIVACY_URL", "\"\"")
@@ -189,8 +210,8 @@ if (qaMode) {
     }
     androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(4)
-            output.versionName.set("1.9.0-QA")
+            output.versionCode.set(5)
+            output.versionName.set("2.0.0-QA")
         }
     }
 }
@@ -292,6 +313,10 @@ if (qaMode) {
             require(Regex("[a-f0-9]{64}").matches(mediaIndexSha)) { "Set PRAWKO_MEDIA_INDEX_SHA256 to the approved original SHA256SUMS digest." }
             require(privacyUrl.isNotEmpty()) { "Set -PprawkoPlayPrivacyUrl to the public privacy policy." }
             require(playVersionCode.get() in 1..2_100_000_000) { "Set -PprawkoPlayVersionCode to a new Play version code." }
+            if (playVersionName == "2.0.0") {
+                require(promoUrl.isNotEmpty()) { "Set the HTTPS promo service URL and public signing key for Zdajko 2.0." }
+                require(premiumVerifyUrl.isNotEmpty()) { "Set the existing Google Play purchase verifier URL and public key for Zdajko 2.0." }
+            }
         }
     }
     val verifyTheoryCourse by tasks.registering(Exec::class) {

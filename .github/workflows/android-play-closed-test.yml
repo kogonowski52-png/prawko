@@ -7,10 +7,6 @@ on:
         description: I have confirmed the rights to distribute the questions and hosted media
         type: boolean
         default: false
-      version_name:
-        description: Version displayed in Google Play
-        type: string
-        default: '1.9.0'
       highest_play_version_code:
         description: Highest versionCode already used in Play Console (all tracks and drafts)
         type: string
@@ -25,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/feature/zdajko-1-9-prepaid-premium'
+    if: github.ref == 'refs/heads/feature/zdajko-2-0-promo-premium'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -36,7 +32,9 @@ jobs:
       PRAWKO_PLAY_UPLOAD_CERT_SHA256: ${{ vars.PRAWKO_PLAY_UPLOAD_CERT_SHA256 }}
       PRAWKO_PREMIUM_VERIFY_URL: ${{ vars.PRAWKO_PREMIUM_VERIFY_URL }}
       PRAWKO_PREMIUM_PUBLIC_KEY: ${{ vars.PRAWKO_PREMIUM_PUBLIC_KEY }}
-      ZDAJKO_VERSION_NAME: ${{ inputs.version_name }}
+      PRAWKO_PROMO_URL: ${{ vars.PRAWKO_PROMO_URL }}
+      PRAWKO_PROMO_PUBLIC_KEY: ${{ vars.PRAWKO_PROMO_PUBLIC_KEY }}
+      ZDAJKO_VERSION_NAME: '2.0.0'
       HIGHEST_PLAY_VERSION_CODE: ${{ inputs.highest_play_version_code }}
 
     steps:
@@ -47,10 +45,6 @@ jobs:
       - name: Validate release version
         shell: bash
         run: |
-          if [[ "$ZDAJKO_VERSION_NAME" != '1.9.0' ]]; then
-            echo '::error::This branch builds Zdajko 1.9.0 only.'
-            exit 1
-          fi
           if [[ ! "$HIGHEST_PLAY_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]; then
             echo '::error::Enter the highest versionCode actually used in Play Console.'
             exit 1
@@ -78,6 +72,14 @@ jobs:
           PRAWKO_PLAY_CATALOG_URL: ${{ secrets.PRAWKO_PLAY_CATALOG_URL }}
           PRAWKO_PLAY_SIGNING_CONFIGURED: ${{ secrets.PRAWKO_PLAY_UPLOAD_SIGNING != '' }}
         run: |
+          if [[ -z "$PRAWKO_PROMO_URL" || -z "$PRAWKO_PROMO_PUBLIC_KEY" ]]; then
+            echo '::error::Deploy the promo API and configure PRAWKO_PROMO_URL and PRAWKO_PROMO_PUBLIC_KEY.'
+            exit 1
+          fi
+          if [[ -z "$PRAWKO_PREMIUM_VERIFY_URL" || -z "$PRAWKO_PREMIUM_PUBLIC_KEY" ]]; then
+            echo '::error::Configure the existing Google Play purchase verifier before building Zdajko 2.0.'
+            exit 1
+          fi
           python3 tools/verify_play_release.py prepare --directory "$RUNNER_TEMP/zdajko-catalog"
           python3 - <<'PY'
           import json, os
@@ -85,7 +87,7 @@ jobs:
           catalog = json.loads((Path(os.environ["RUNNER_TEMP"]) / "zdajko-catalog" / "questions.json").read_text(encoding="utf-8"))
           required = {"A", "B", "C", "D", "T"}
           if catalog.get("schemaVersion") != 2 or set(catalog.get("enabledCategories", [])) != required:
-              raise SystemExit("Zdajko 1.9 requires the approved production catalog with active A, B, C, D and T.")
+              raise SystemExit("Zdajko 2.0 requires the approved production catalog with active A, B, C, D and T.")
           print("All five required categories are enabled.")
           PY
 
@@ -105,9 +107,6 @@ jobs:
       - name: Test, lint and build Zdajko
         run: |
           version_code="$ZDAJKO_VERSION_CODE"
-          if [[ -z "$PRAWKO_PREMIUM_VERIFY_URL" && -z "$PRAWKO_PREMIUM_PUBLIC_KEY" ]]; then
-            echo '::notice title=Zdajko Premium::This bundle has checkout disabled until the Premium verifier is configured.'
-          fi
           bash ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:bundleRelease \
             -PprawkoPlay=true -PprawkoPlayRightsConfirmed="$PRAWKO_PLAY_RIGHTS_CONFIRMED" \
             -PprawkoCatalogDir="$RUNNER_TEMP/zdajko-catalog" -PprawkoPlayCatalogSha256="${PRAWKO_PLAY_CATALOG_SHA256,,}" \
@@ -121,6 +120,9 @@ jobs:
         run: |
           php -l server/premium/verify.php
           php server/premium/test_verify.php
+
+      - name: Test promotional access
+        run: php server/promo/tests/run.php
 
       - name: Check Android App Bundle
         run: |
@@ -145,18 +147,18 @@ jobs:
           output="$RUNNER_TEMP/zdajko-play-output"
           mkdir -p "$output"
           python3 tools/sign_play_bundle.py sign app/build/outputs/bundle/release/app-release.aab \
-            --output "$output/zdajko-google-play-closed-test.aab" \
+            --output "$output/Zdajko-2.0-release.aab" \
             --certificate-sha256 "$PRAWKO_PLAY_UPLOAD_CERT_SHA256" --from-environment
           cd "$output"
-          sha256sum zdajko-google-play-closed-test.aab > zdajko-google-play-closed-test.aab.sha256
+          sha256sum Zdajko-2.0-release.aab > Zdajko-2.0-release.aab.sha256
 
       - name: Upload signed AAB and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: prawko-play-closed-test-aab
+          name: Zdajko-2.0-release
           path: |
-            ${{ runner.temp }}/zdajko-play-output/zdajko-google-play-closed-test.aab
-            ${{ runner.temp }}/zdajko-play-output/zdajko-google-play-closed-test.aab.sha256
+            ${{ runner.temp }}/zdajko-play-output/Zdajko-2.0-release.aab
+            ${{ runner.temp }}/zdajko-play-output/Zdajko-2.0-release.aab.sha256
           if-no-files-found: error
           retention-days: 7
 

@@ -59,6 +59,17 @@ $tests = [
             ]);
         }
     },
+    'campaign attribution uses Google start time only for a new non-test prepaid purchase' => static function () use ($token, $now): void {
+        $purchase = prepaid('month', $now + 967);
+        $purchase['startTime'] = gmdate('Y-m-d\TH:i:s\Z', $now - 100);
+        same(classifyPrepaid(200, $purchase, $token, $now)[2]['purchaseStartedAt'], $now - 100);
+        foreach ([['testPurchase' => []], ['linkedPurchaseToken' => 'SYNTHETIC-prior-purchase']] as $excluded) {
+            same(isset(classifyPrepaid(200, $purchase + $excluded, $token, $now)[2]['purchaseStartedAt']), false);
+        }
+        $purchase['startTime'] = 'INVALID';
+        [$status, $acknowledge, $term] = classifyPrepaid(200, $purchase, $token, $now);
+        same([$status, $acknowledge, isset($term['purchaseStartedAt'])], ['ENTITLED', true, false]);
+    },
     'invalid, foreign, recurring, expired and replaced prepaid purchases cannot grant access' => static function () use ($token, $now): void {
         $valid = prepaid('month', $now + 3_000);
         $invalid = [

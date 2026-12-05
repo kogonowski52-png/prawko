@@ -64,6 +64,7 @@ internal class VerifiedBillingRepository(
     private val online: () -> Boolean,
     private val clock: () -> BillingClock,
     periodic: Boolean = true,
+    private val onVerifiedPurchase: (VerifiedReceipt) -> Unit = {},
 ) : BillingRepository {
     private val mutex = Mutex()
     private val _state = MutableStateFlow(PremiumState(status = if (verifier.configured) BillingStatus.LOADING else BillingStatus.DISABLED))
@@ -217,6 +218,7 @@ internal class VerifiedBillingRepository(
             activeToken = best.first.token
             active = best.second
             safelyPersist { cache.write(best.second.receipt) }
+            onVerifiedPurchase(VerifiedReceipt(best.second.receipt.envelope, best.second.proof))
         } else if (best == null && !uncertain && !waiting) dropReceipt()
         // A pending top-up or a transport error cannot displace an already verified term.
         publishAccess()

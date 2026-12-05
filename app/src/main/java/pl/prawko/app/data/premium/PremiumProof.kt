@@ -27,13 +27,33 @@ internal fun tokenHash(token: String): String =
 
 internal enum class ProofState { READY, ENTITLED, PENDING, EXPIRED, REVOKED }
 
-internal data class SignedProof(val state: ProofState, val issuedAt: Long, val entitlement: PremiumEntitlement? = null)
+internal data class SignedProof(
+    val state: ProofState,
+    val issuedAt: Long,
+    val entitlement: PremiumEntitlement? = null,
+    val purchaseStartedAt: Long? = null,
+)
 
-internal class PremiumProof(publicKeyBase64: String) {
+internal class SignedJson(publicKeyBase64: String) {
     private val key = KeyFactory.getInstance("RSA")
         .generatePublic(X509EncodedKeySpec(Base64.decode(publicKeyBase64))) as RSAPublicKey
 
     init { require(key.modulus.bitLength() >= 2048) }
+
+    fun claims(envelope: String): JsonObject? {
+        val outer = JsonParser.parseString(envelope).asJsonObject
+        val payload = Base64Url.decode(outer.get("payload").asString)
+        val signature = Base64Url.decode(outer.get("signature").asString)
+        val valid = Signature.getInstance("SHA256withRSA").apply {
+            initVerify(key)
+            update(payload)
+        }.verify(signature)
+        return if (valid) JsonParser.parseString(String(payload, UTF_8)).asJsonObject else null
+    }
+}
+
+internal class PremiumProof(publicKeyBase64: String) {
+    private val reader = SignedJson(publicKeyBase64)
 
     fun read(
         envelope: String,
@@ -48,15 +68,7 @@ internal class PremiumProof(publicKeyBase64: String) {
     }
 
     private fun parse(envelope: String, installation: String, nonce: String?, tokenHash: String?, productId: String?): SignedProof? {
-        val outer = JsonParser.parseString(envelope).asJsonObject
-        val payload = Base64Url.decode(outer.get("payload").asString)
-        val signature = Base64Url.decode(outer.get("signature").asString)
-        val valid = Signature.getInstance("SHA256withRSA").apply {
-            initVerify(key)
-            update(payload)
-        }.verify(signature)
-        if (!valid) return null
-        val claims = JsonParser.parseString(String(payload, UTF_8)).asJsonObject
+        val claims = reader.claims(envelope) ?: return null
         val product = claims.get("productId").asString
         if (
             claims.get("v").asInt != 2 || claims.get("packageName").asString != PremiumPackage ||
@@ -77,7 +89,10 @@ internal class PremiumProof(publicKeyBase64: String) {
         val plan = PremiumPlan.entries.find { it.id == base }
         if (product == PremiumProductId && (plan == null || paidUntil == null || paidUntil < expires)) return null
         if (product == LifetimeProductId && (base != null || paidUntil != null || extendAfter != null)) return null
-        return SignedProof(state, issued, PremiumEntitlement(digest, issued, expires, plan, paidUntil, extendAfter))
+        return SignedProof(
+            state, issued, PremiumEntitlement(digest, issued, expires, plan, paidUntil, extendAfter),
+            claims.get("purchaseStartedAt")?.asLong?.takeIf { product == PremiumProductId && it in 1..issued },
+        )
     }
 }
 

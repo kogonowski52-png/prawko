@@ -2,10 +2,6 @@ package pl.prawko.app.data.premium
 
 import android.app.Activity
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.os.SystemClock
-import android.provider.Settings
 import android.util.AtomicFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -34,6 +30,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import pl.prawko.app.BuildConfig
+import pl.prawko.app.data.promo.createPromoRepository
 import pl.prawko.app.domain.premium.LifetimeProductId
 import pl.prawko.app.domain.premium.PlayCode
 import pl.prawko.app.domain.premium.PremiumPlan
@@ -42,18 +39,15 @@ import pl.prawko.app.domain.premium.PremiumProductId
 
 internal fun createPremiumServices(context: Context, scope: CoroutineScope): PremiumServices {
     val store = GooglePlayStore(context)
+    val device = PremiumDevice(context)
     val storage = PremiumStorage(context.noBackupFilesDir)
     val verifier = HttpPremiumVerifier(
-        BuildConfig.PREMIUM_VERIFY_URL, BuildConfig.PREMIUM_PUBLIC_KEY, storage,
+        BuildConfig.PREMIUM_VERIFY_URL, BuildConfig.PREMIUM_PUBLIC_KEY, device,
     )
-    val network = context.getSystemService(ConnectivityManager::class.java)
-    val boot = try {
-        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }
-    } catch (_: SecurityException) { null }
-    val repository = VerifiedBillingRepository(store, verifier, storage, scope, online = {
-        network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-    }, clock = { BillingClock(SystemClock.elapsedRealtime(), boot) })
-    return PremiumServices(repository, store::launch)
+    val promo = createPromoRepository(context, device, scope)
+    val repository = VerifiedBillingRepository(store, verifier, storage, scope, device::online, device::clock,
+        onVerifiedPurchase = { receipt -> promo?.attribute(receipt) })
+    return PremiumServices(repository, store::launch, promo = promo)
 }
 
 private class GooglePlayStore(context: Context) : PlayStore {
@@ -197,17 +191,8 @@ private fun BillingResult.code() = when (responseCode) {
 
 private class PremiumStorage(directory: File) : EntitlementCache {
     private val proofFile = AtomicFile(File(directory, "premium-proof-v2.json"))
-    private val identity = AtomicFile(File(directory, "premium-installation"))
-    // Access is serialized by the billing repository and moved off the UI thread.
-    private val installation by lazy {
-        read(identity)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }
-            ?: randomProofId().also { save(identity, it) }
-    }
-
-    fun installationId(): String = installation
-
     override suspend fun read(): CachedReceipt? = withContext(Dispatchers.IO) {
-        val stored = read(proofFile) ?: return@withContext null
+        val stored = proofFile.readBounded(MaxProofBytes)?.decodeToString() ?: return@withContext null
         runCatching {
             val fields = JsonParser.parseString(stored).asJsonObject
             val anchor = BillingClock(fields.get("elapsed").asLong, fields.get("boot")?.asInt)
@@ -220,48 +205,16 @@ private class PremiumStorage(directory: File) : EntitlementCache {
             addProperty("elapsed", receipt.anchor.elapsedMillis)
             receipt.anchor.bootCount?.let { addProperty("boot", it) }
         }
-        save(proofFile, payload.toString())
+        proofFile.writeAtomically(payload.toString().encodeToByteArray())
     }
     override suspend fun clear() = withContext(Dispatchers.IO) { proofFile.delete() }
 
-    private fun read(file: AtomicFile): String? = try {
-        file.openRead().use { input ->
-            val buffer = ByteArray(MaxProofBytes + 1)
-            val size = input.readNBytesCompat(buffer)
-            buffer.decodeToString(endIndex = size).takeIf { size <= MaxProofBytes }
-        }
-    } catch (_: java.io.FileNotFoundException) {
-        null
-    }
-
-    private fun save(file: AtomicFile, value: String) {
-        val pending = file.startWrite()
-        try {
-            pending.write(value.encodeToByteArray())
-            file.finishWrite(pending)
-        } catch (error: java.io.IOException) {
-            file.failWrite(pending)
-            throw error
-        }
-    }
-}
-
-private const val MaxProofBytes = 8_192
-
-private fun java.io.InputStream.readNBytesCompat(buffer: ByteArray): Int {
-    var count = 0
-    while (count < buffer.size) {
-        val read = read(buffer, count, buffer.size - count)
-        if (read < 0) break
-        count += read
-    }
-    return count
 }
 
 private class HttpPremiumVerifier(
     private val endpoint: String,
     publicKey: String,
-    private val storage: PremiumStorage,
+    private val device: PremiumDevice,
 ) : PremiumVerifier {
     private val codec = publicKey.takeIf { it.isNotEmpty() }?.let { runCatching { PremiumProof(it) }.getOrNull() }
     override val configured = endpoint.isNotEmpty() && codec != null
@@ -291,10 +244,7 @@ private class HttpPremiumVerifier(
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
             if (connection.responseCode != 200) return@withContext null
-            val buffer = ByteArray(MaxProofBytes + 1)
-            val size = connection.inputStream.use { it.readNBytesCompat(buffer) }
-            if (size > MaxProofBytes) return@withContext null
-            val envelope = buffer.decodeToString(endIndex = size)
+            val envelope = connection.inputStream.use { it.readLimited(MaxProofBytes).decodeToString() }
             val parsed = codec?.read(envelope, id, nonce, token?.let(::tokenHash) ?: "", product)
                 ?: return@withContext null
             VerifiedReceipt(envelope, parsed)
@@ -306,7 +256,7 @@ private class HttpPremiumVerifier(
     }
 
     private fun installationId(): String? = try {
-        installation ?: storage.installationId().also { installation = it }
+        installation ?: device.installationId.also { installation = it }
     } catch (_: java.io.IOException) {
         null
     }

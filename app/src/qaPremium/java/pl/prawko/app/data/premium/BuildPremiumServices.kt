@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import pl.prawko.app.domain.premium.BillingRepository
+import pl.prawko.app.data.promo.createPromoRepository
 import pl.prawko.app.domain.premium.BillingStatus
 import pl.prawko.app.domain.premium.PlayCode
 import pl.prawko.app.domain.premium.PremiumEntitlement
@@ -30,7 +31,8 @@ import pl.prawko.app.ui.components.PrawkoSectionLabel
 
 internal fun createPremiumServices(context: Context, scope: CoroutineScope): PremiumServices {
     val simulator = QaPremiumSimulator(context, scope)
-    return PremiumServices(simulator, { _, _, _ -> PlayCode.UNAVAILABLE }, { QaPremiumControls(simulator) })
+    val promo = createPromoRepository(context, PremiumDevice(context), scope)
+    return PremiumServices(simulator, { _, _, _ -> PlayCode.UNAVAILABLE }, { QaPremiumControls(simulator) }, promo)
 }
 
 private class QaPremiumSimulator(context: Context, scope: CoroutineScope) : BillingRepository {

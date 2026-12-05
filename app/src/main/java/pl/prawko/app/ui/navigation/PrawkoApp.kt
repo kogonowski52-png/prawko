@@ -108,6 +108,7 @@ import pl.prawko.app.ui.learning.ReviewSessionScreen
 import pl.prawko.app.ui.learning.ReviewSessionViewModel
 import pl.prawko.app.ui.learning.StudyPlanScreen
 import pl.prawko.app.ui.learning.StudyPlanViewModel
+import pl.prawko.app.ui.promo.PremiumAccessDetails
 import pl.prawko.app.ui.premium.PremiumAnalyticsScreen
 import pl.prawko.app.ui.premium.PremiumDestination
 import pl.prawko.app.ui.premium.PremiumPlanScreen
@@ -229,13 +230,21 @@ internal fun PrawkoApp(
     val premium = features.premium
     val defaultBilling = remember { kotlinx.coroutines.flow.MutableStateFlow(PremiumState(status = BillingStatus.DISABLED)) }
     val billing by (premium?.billing?.state ?: defaultBilling).collectAsStateWithLifecycle()
+    val promo = premium?.promo
+    val promoState = promo?.state?.collectAsStateWithLifecycle()?.value
     if (premium != null) {
         LifecycleResumeEffect(premium) {
             premium.billing.refresh()
+            promo?.refresh()
             onPauseOrDispose {}
         }
     }
-    val activePremium by rememberUpdatedState(billing.entitlement != null && premium?.billing?.hasAccess() == true)
+    val activePremium by rememberUpdatedState(
+        (billing.entitlement != null && premium?.billing?.hasAccess() == true) ||
+            (promoState?.term != null && promo?.hasAccess() == true),
+    )
+    val currentBilling by rememberUpdatedState(billing.entitlement)
+    val currentPromo by rememberUpdatedState(promoState)
     val monetized = features.trialQuota != null
     val fullAccess by rememberUpdatedState(!monetized || activePremium)
     val currentQuota = features.trialQuota?.collectAsStateWithLifecycle(initialValue = null)?.value
@@ -532,6 +541,9 @@ internal fun PrawkoApp(
                         onDownload = { navController.navigate(MediaDownloadRoute) },
                         onPremium = openPremium.takeIf { premium != null },
                         premiumActive = activePremium,
+                        premiumDetails = if (premium == null) null else {
+                            { PremiumAccessDetails(currentBilling, currentPromo, openPremium) }
+                        },
                         showOffline = fullAccess,
                         category = category,
                         onCategories = openCategories,

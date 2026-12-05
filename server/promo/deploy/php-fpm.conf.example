@@ -1,0 +1,18 @@
+[zdajko-promo]
+user = zdajko-promo
+group = zdajko-promo
+listen = /run/php/zdajko-promo.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+pm = ondemand
+pm.max_children = 8
+clear_env = yes
+env[ZDAJKO_PROMO_DIR] = /srv/zdajko-promo-data
+env[ZDAJKO_PROMO_HASH_KEY_FILE] = /srv/zdajko-promo-data/hmac.hex
+env[ZDAJKO_PROMO_SIGNING_KEY_FILE] = /srv/zdajko-promo-data/receipts.pem
+env[ZDAJKO_PROMO_PLAY_PUBLIC_KEY_FILE] = /srv/zdajko-promo-data/play-verifier-public.pem
+env[ZDAJKO_PROMO_PACKAGE] = pl.prawko.app
+php_admin_flag[display_errors] = off
+php_admin_value[post_max_size] = 16K
+php_admin_value[max_execution_time] = 30

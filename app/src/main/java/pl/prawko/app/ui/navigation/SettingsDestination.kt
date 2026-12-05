@@ -33,6 +33,7 @@ internal fun SettingsDestination(
     showOffline: Boolean = true,
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
+    premiumDetails: (@Composable () -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -60,6 +61,7 @@ internal fun SettingsDestination(
         onTestTools = onTestTools,
         onPremium = onPremium,
         premiumActive = premiumActive,
+        premiumDetails = premiumDetails,
         showOffline = showOffline,
         category = category,
         onCategories = onCategories,

@@ -319,6 +319,16 @@ function classifyPrepaid(int $status, array $data, string $token, int $now): arr
         return ['REVOKED', false, []];
     }
     if ($term['paidUntil'] <= $now) return ['EXPIRED', false, []];
+    // Optional attribution metadata for the promo service. Google supplies this time,
+    // and top-ups and license-test purchases do not count as a new paid conversion.
+    if ($linked === null && !array_key_exists('testPurchase', $data) && isset($data['startTime'])) {
+        try {
+            $started = googleTime($data['startTime']);
+            if ($started > 0 && $started <= $now) $term['purchaseStartedAt'] = $started;
+        } catch (RuntimeException) {
+            // Malformed optional analytics metadata never delays a purchase acknowledgement.
+        }
+    }
     $ack = $data['acknowledgementState'] ?? '';
     return match ($ack) {
         'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' => ['ENTITLED', false, $term],

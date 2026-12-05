@@ -62,11 +62,14 @@ import pl.prawko.app.ui.components.PrawkoPrimaryButton
 import pl.prawko.app.ui.components.PrawkoSectionLabel
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.study.StudyHeader
+import pl.prawko.app.ui.promo.PromoSection
+import pl.prawko.app.domain.promo.PromoAccess
 import pl.prawko.app.ui.theme.PrawkoPalette
 
 internal class PremiumViewModel(private val services: PremiumServices) : ViewModel() {
     val state = services.billing.state
     val qaControls = services.qaControls
+    val promo = services.promo
     fun open() = services.billing.refresh(showOffer = true)
     fun restore() = services.billing.refresh(showOffer = true, restore = true)
     fun buy(activity: Activity, plan: PremiumPlan) = services.billing.buy(plan) { old -> services.launch(activity, plan, old) }
@@ -84,6 +87,7 @@ internal fun PremiumDestination(model: PremiumViewModel, privacyUrl: String, onB
         onRestore = model::restore,
         onPrivacy = if (privacyUrl.isBlank()) null else { { runCatching { uriHandler.openUri(privacyUrl) }.isSuccess } },
         qaControls = model.qaControls,
+        promo = model.promo,
         onBack = onBack,
     )
 }
@@ -102,8 +106,10 @@ internal fun PremiumScreen(
     onPrivacy: (() -> Boolean)?,
     onBack: () -> Unit,
     qaControls: (@Composable () -> Unit)? = null,
+    promo: PromoAccess? = null,
 ) {
     val active = state.entitlement
+    val promoTerm = promo?.state?.collectAsStateWithLifecycle()?.value?.term
     var chosen by rememberSaveable { mutableStateOf(PremiumPlan.MONTH) }
     var information by rememberSaveable { mutableStateOf<PremiumInformation?>(null) }
     val selected = chosen.takeIf { it in state.prices } ?: state.prices.keys.firstOrNull() ?: chosen
@@ -120,7 +126,7 @@ internal fun PremiumScreen(
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = PrawkoPalette.Hero, contentColor = Color.White) {
                     Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconTile(PrawkoSymbol.STAR, accent = true)
-                        Text(if (active != null) "Premium aktywne" else "Przygotuj się do egzaminu bez ograniczeń",
+                        Text(if (active != null || promoTerm != null) "Premium aktywne" else "Przygotuj się do egzaminu bez ograniczeń",
                             style = MaterialTheme.typography.headlineSmall)
                         if (active?.lifetime == true) LabelPill("Dostęp bezterminowy", PrawkoPalette.HeroRaised, PrawkoPalette.Mint)
                         active?.paidUntil?.let { end ->
@@ -131,6 +137,7 @@ internal fun PremiumScreen(
                     }
                 }
             }
+            if (promo != null) item("promo") { PromoSection(promo) }
             if (active?.lifetime != true) {
                 item("prices-label") {
                     PrawkoSectionLabel(if (state.testPrices) "Pakiety · ceny testowe QA" else "Wybierz okres dostępu")
