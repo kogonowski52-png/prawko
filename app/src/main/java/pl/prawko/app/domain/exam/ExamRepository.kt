@@ -2,6 +2,13 @@ package pl.prawko.app.domain.exam
 
 import kotlinx.coroutines.flow.Flow
 
+internal const val FreeWordExamLimit = 2
+
+internal data class ExamTrialQuota(val used: Int = 0, val reserved: Int = 0) {
+    val remaining get() = (FreeWordExamLimit - used).coerceIn(0, FreeWordExamLimit)
+    val canReserve get() = remaining > reserved
+}
+
 data class ExamHistoryItem(
     val session: ExamSession,
     val completedAtEpochMillis: Long,

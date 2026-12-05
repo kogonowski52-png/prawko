@@ -86,7 +86,9 @@ import pl.prawko.app.domain.study.ReviewPlanOptions
 import pl.prawko.app.domain.study.StudyGoal
 import pl.prawko.app.domain.study.StudyReviewRepository
 import pl.prawko.app.domain.exam.ExamRepository
+import pl.prawko.app.domain.exam.ExamHistoryItem
 import pl.prawko.app.domain.exam.ExamMode
+import pl.prawko.app.domain.exam.ExamTrialQuota
 import pl.prawko.app.ui.PrawkoUiState
 import pl.prawko.app.ui.components.ActionTile
 import pl.prawko.app.ui.components.CatalogModeBanner
@@ -94,6 +96,7 @@ import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.PrawkoSymbol
 import pl.prawko.app.ui.category.CategoryDestination
 import pl.prawko.app.ui.dashboard.DashboardDestination
+import pl.prawko.app.ui.dashboard.TrialDashboard
 import pl.prawko.app.ui.drivercenter.DriverCenterDestination
 import pl.prawko.app.ui.drivercenter.DriverCenterFeature
 import pl.prawko.app.ui.drivercenter.DriverDashboardShortcut
@@ -143,6 +146,8 @@ internal class PrawkoFeatures(
     val roadSigns: RoadSignsFeature? = null,
     val theory: TheoryFeature? = null,
     val isQa: Boolean = false,
+    val trialQuota: Flow<ExamTrialQuota>? = null,
+    val trialResults: Flow<List<ExamHistoryItem>>? = null,
 )
 
 private const val PremiumOfferRoute = "premium"
@@ -230,7 +235,12 @@ internal fun PrawkoApp(
             onPauseOrDispose {}
         }
     }
-    val activePremium = billing.entitlement != null
+    val activePremium by rememberUpdatedState(billing.entitlement != null && premium?.billing?.hasAccess() == true)
+    val monetized = features.trialQuota != null
+    val fullAccess by rememberUpdatedState(!monetized || activePremium)
+    val currentQuota = features.trialQuota?.collectAsStateWithLifecycle(initialValue = null)?.value
+    val quota by rememberUpdatedState(currentQuota)
+    var justCompleted by rememberSaveable { mutableStateOf<String?>(null) }
     val customPlan = preferences?.premiumPlan ?: PremiumPlanSettings()
     val studyGoal = preferences?.studyGoal ?: StudyGoal.STANDARD
     val planOptions = if (activePremium && customPlan.enabled) ReviewPlanOptions(customPlan.count, customPlan.newPercent)
@@ -251,7 +261,8 @@ internal fun PrawkoApp(
     // Navigation must resume on Android's UI thread after a repository call suspends.
     val screenScope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val driver = features.driverCenter
-    val tabs = AppTab.entries.filter { it != AppTab.DRIVER || driver != null }
+    val tabs = if (fullAccess) AppTab.entries.filter { it != AppTab.DRIVER || driver != null }
+    else listOf(AppTab.DASHBOARD, AppTab.EXAM, AppTab.SETTINGS)
     var dashboardExamRequested by rememberSaveable { mutableStateOf(false) }
     val openDriverCenter = { navController.selectTab(AppTab.DRIVER) }
     val openDriverAssistant = {
@@ -337,14 +348,24 @@ internal fun PrawkoApp(
         windowWidth >= 840.dp && density.fontScale <= 1.3f && preferences?.onboardingCompleted == true
     }
 
-    LaunchedEffect(openDriverExam, preferences?.onboardingCompleted, driver) {
-        if (openDriverExam && preferences?.onboardingCompleted == true && driver != null) openDriverCenter()
+    LaunchedEffect(openDriverExam, preferences?.onboardingCompleted, driver, fullAccess) {
+        if (openDriverExam && preferences?.onboardingCompleted == true && driver != null) {
+            if (fullAccess) openDriverCenter()
+            else {
+                openPremium()
+                onDriverExamOpened()
+            }
+        }
     }
-    LaunchedEffect(openStudy, preferences?.onboardingCompleted) {
+    LaunchedEffect(openStudy, preferences?.onboardingCompleted, fullAccess) {
         if (openStudy && preferences?.onboardingCompleted == true) {
-            navController.selectTab(AppTab.STUDY)
+            if (fullAccess) navController.selectTab(AppTab.STUDY) else openPremium()
             onStudyOpened()
         }
+    }
+
+    LaunchedEffect(fullAccess, tab) {
+        if (!fullAccess && tab != null && tab !in tabs) navController.selectTab(AppTab.DASHBOARD)
     }
 
     LaunchedEffect(state.preferenceWriteFailed) {
@@ -367,7 +388,7 @@ internal fun PrawkoApp(
         },
         bottomBar = {
             if (railTab == null && preferences?.onboardingCompleted == true && tab != null) {
-                AppNavigationBar(tab, tabs, navController::selectTab, compactDriver = driver != null && (windowWidth < 390.dp || density.fontScale > 1.3f))
+                AppNavigationBar(tab, tabs, navController::selectTab, compactDriver = fullAccess && driver != null && (windowWidth < 390.dp || density.fontScale > 1.3f))
             }
         },
     ) { padding ->
@@ -389,6 +410,7 @@ internal fun PrawkoApp(
             !preferences.onboardingCompleted -> OnboardingScreen(
                 onComplete = onCompleteOnboarding,
                 modifier = content,
+                trial = monetized,
             )
             else -> NavHost(
                 navController = navController,
@@ -398,7 +420,15 @@ internal fun PrawkoApp(
                 exitTransition = { fadeOut(tween(180)) },
             ) {
                 composable(AppTab.DASHBOARD.route) {
-                    DashboardDestination(
+                    if (!fullAccess) {
+                        val results = features.trialResults?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+                        TrialDashboard(
+                            category, quota, results, openCategories,
+                            onExam = { navController.openExam(ExamMode.WORD) },
+                            onPremium = openPremium,
+                            onResult = { navController.openResult(it) },
+                        )
+                    } else DashboardDestination(
                         model = progressModel,
                         planModel = planModel,
                         openingStudy = openingStudy,
@@ -429,26 +459,34 @@ internal fun PrawkoApp(
                 }
                 features.theory?.let { theory ->
                     composable(TheoryCourseRoute, arguments = listOf(navArgument("topics") { type = NavType.BoolType; defaultValue = false })) { entry ->
-                        TheoryCourseDestination(theory, category, features.questionRepository, state.datasetVersion,
-                            entry.arguments?.getBoolean("topics") == true,
-                            onLesson = { navController.navigate("theory/lesson/${Uri.encode(it)}") { launchSingleTop = true } },
-                            onTopic = { navController.navigate("theory/topic/${Uri.encode(it)}") { launchSingleTop = true } },
-                            onBack = { navController.popBackStack() },
-                        )
+                        PremiumGate(fullAccess, "Kurs teorii", openPremium, { navController.popBackStack() }) {
+                            TheoryCourseDestination(theory, category, features.questionRepository, state.datasetVersion,
+                                entry.arguments?.getBoolean("topics") == true,
+                                onLesson = { navController.navigate("theory/lesson/${Uri.encode(it)}") { launchSingleTop = true } },
+                                onTopic = { navController.navigate("theory/topic/${Uri.encode(it)}") { launchSingleTop = true } },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
                     }
                     composable(TheoryLessonRoute, arguments = listOf(navArgument("lessonId") { type = NavType.StringType })) { entry ->
-                        TheoryLessonDestination(theory, category, requireNotNull(entry.arguments?.getString("lessonId"))) {
-                            navController.popBackStack()
+                        PremiumGate(fullAccess, "Lekcja teorii", openPremium, { navController.popBackStack() }) {
+                            TheoryLessonDestination(theory, category, requireNotNull(entry.arguments?.getString("lessonId"))) {
+                                navController.popBackStack()
+                            }
                         }
                     }
                     composable(TheoryTopicRoute, arguments = listOf(navArgument("topicId") { type = NavType.StringType })) { entry ->
-                        TopicStudyDestination(state.datasetVersion, features, category, requireNotNull(entry.arguments?.getString("topicId")),
-                            onBack = { navController.popBackStack() }, onStats = { navController.selectTab(AppTab.PROGRESS) }, speech = speech)
+                        PremiumGate(fullAccess, "Nauka teorii", openPremium, { navController.popBackStack() }) {
+                            TopicStudyDestination(state.datasetVersion, features, category, requireNotNull(entry.arguments?.getString("topicId")),
+                                onBack = { navController.popBackStack() }, onStats = { navController.selectTab(AppTab.PROGRESS) }, speech = speech)
+                        }
                     }
                 }
                 features.roadSigns?.let { roadSigns ->
                     composable(RoadSignsRoute) {
-                        RoadSignsDestination(roadSigns) { navController.popBackStack() }
+                        PremiumGate(fullAccess, "Znaki drogowe", openPremium, { navController.popBackStack() }) {
+                            RoadSignsDestination(roadSigns) { navController.popBackStack() }
+                        }
                     }
                 }
                 features.categorySummaries?.let { summaries ->
@@ -456,7 +494,7 @@ internal fun PrawkoApp(
                         CategoryDestination(
                             active = category,
                             observeSummaries = summaries,
-                            qaPicker = features.isQa,
+                            qaPicker = features.isQa || monetized,
                             onSelect = { chosen ->
                                 if (category == chosen) navController.selectTab(AppTab.DASHBOARD)
                                 else onCategoryChange(chosen)
@@ -472,12 +510,14 @@ internal fun PrawkoApp(
                     }
                 }
                 if (driver != null) composable(AppTab.DRIVER.route) {
-                    DriverCenterDestination(
-                        driver, category,
-                        openExam = openDriverExam || dashboardExamRequested,
-                        examOpened = { dashboardExamRequested = false; onDriverExamOpened() },
-                        onStudy = startDriverStudy,
-                    )
+                    PremiumGate(fullAccess, "Centrum kierowcy", openPremium, { navController.popBackStack() }) {
+                        DriverCenterDestination(
+                            driver, category,
+                            openExam = openDriverExam || dashboardExamRequested,
+                            examOpened = { dashboardExamRequested = false; onDriverExamOpened() },
+                            onStudy = startDriverStudy,
+                        )
+                    }
                 }
                 composable(AppTab.SETTINGS.route) {
                     val versionName = if (features.isQa) BuildConfig.VERSION_NAME else BuildConfig.VERSION_NAME.substringBefore('-')
@@ -492,52 +532,59 @@ internal fun PrawkoApp(
                         onDownload = { navController.navigate(MediaDownloadRoute) },
                         onPremium = openPremium.takeIf { premium != null },
                         premiumActive = activePremium,
+                        showOffline = fullAccess,
                         category = category,
                         onCategories = openCategories,
                         onTestTools = features.catalogPreviewSettings?.let { { navController.navigate(TestToolsRoute) } },
                     )
                 }
                 composable(AppTab.PROGRESS.route) {
-                    val readiness by planModel.readiness.collectAsStateWithLifecycle()
-                    ProgressScreen(
-                        model = progressModel,
-                        isDemo = features.isDemo,
-                        onBack = null,
-                        onAttemptClick = { navController.openResult(it) },
-                        onStudy = { navController.selectTab(AppTab.STUDY) },
-                        insights = (readiness as? ProgressLoad.Ready)?.data?.insights,
-                        onReadiness = openReadiness,
-                        onPremiumStats = if (premium == null) null else { { openPremiumScreen(PremiumStatisticsRoute) } },
-                    )
+                    PremiumGate(fullAccess, "Postępy", openPremium, { navController.popBackStack() }) {
+                        val readiness by planModel.readiness.collectAsStateWithLifecycle()
+                        ProgressScreen(
+                            model = progressModel,
+                            isDemo = features.isDemo,
+                            onBack = null,
+                            onAttemptClick = { navController.openResult(it) },
+                            onStudy = { navController.selectTab(AppTab.STUDY) },
+                            insights = (readiness as? ProgressLoad.Ready)?.data?.insights,
+                            onReadiness = openReadiness,
+                            onPremiumStats = if (premium == null) null else { { openPremiumScreen(PremiumStatisticsRoute) } },
+                        )
+                    }
                 }
                 composable(HistoryRoute) {
-                    ProgressScreen(
-                        model = progressModel,
-                        isDemo = features.isDemo,
-                        onBack = { navController.popBackStack() },
-                        onAttemptClick = { navController.openResult(it) },
-                        onStudy = { navController.selectTab(AppTab.STUDY) },
-                        showHistoryInitially = true,
-                    )
+                    PremiumGate(fullAccess, "Historia egzaminów", openPremium, { navController.popBackStack() }) {
+                        ProgressScreen(
+                            model = progressModel,
+                            isDemo = features.isDemo,
+                            onBack = { navController.popBackStack() },
+                            onAttemptClick = { navController.openResult(it) },
+                            onStudy = { navController.selectTab(AppTab.STUDY) },
+                            showHistoryInitially = true,
+                        )
+                    }
                 }
                 composable(AppTab.STUDY.route) { entry ->
-                    val requested by entry.savedStateHandle.getStateFlow<String?>(StudyCollectionRequest, null).collectAsStateWithLifecycle()
-                    StudyDestination(
-                        datasetVersion = state.datasetVersion,
-                        features = features,
-                        category = category,
-                        onBack = { navController.popBackStack() },
-                        onStats = { navController.selectTab(AppTab.PROGRESS) },
-                        requestedCollection = StudyCollection.entries.firstOrNull { it.name == requested },
-                        resumeStudy = requested == ResumeStudy,
-                        onCollectionHandled = { entry.savedStateHandle.set<String?>(StudyCollectionRequest, null) },
-                        onPlan = openPlan,
-                        onTraining = if (premium == null) null else { { openPremiumScreen(PremiumTrainingRoute) } },
-                        onSigns = openSigns,
-                        onTheory = openTheory,
-                        onTheoryTopics = openTheoryTopics,
-                        speech = speech,
-                    )
+                    PremiumGate(fullAccess, "Nauka", openPremium, { navController.popBackStack() }) {
+                        val requested by entry.savedStateHandle.getStateFlow<String?>(StudyCollectionRequest, null).collectAsStateWithLifecycle()
+                        StudyDestination(
+                            datasetVersion = state.datasetVersion,
+                            features = features,
+                            category = category,
+                            onBack = { navController.popBackStack() },
+                            onStats = { navController.selectTab(AppTab.PROGRESS) },
+                            requestedCollection = StudyCollection.entries.firstOrNull { it.name == requested },
+                            resumeStudy = requested == ResumeStudy,
+                            onCollectionHandled = { entry.savedStateHandle.set<String?>(StudyCollectionRequest, null) },
+                            onPlan = openPlan,
+                            onTraining = if (premium == null) null else { { openPremiumScreen(PremiumTrainingRoute) } },
+                            onSigns = openSigns,
+                            onTheory = openTheory,
+                            onTheoryTopics = openTheoryTopics,
+                            speech = speech,
+                        )
+                    }
                 }
                 composable(
                     route = ReviewRoute,
@@ -546,65 +593,73 @@ internal fun PrawkoApp(
                         navArgument("ids") { type = NavType.StringType },
                     ),
                 ) { entry ->
-                    val version = requireNotNull(entry.arguments?.getString("version"))
-                    val ids = JSONArray(requireNotNull(entry.arguments?.getString("ids")))
-                    StudyDestination(
-                        datasetVersion = version,
-                        features = features,
-                        category = category,
-                        initialMistakeIds = List(ids.length(), ids::getString).toSet(),
-                        onBack = { navController.popBackStack() },
-                        onStats = { navController.selectTab(AppTab.PROGRESS) },
-                        speech = speech,
-                    )
+                    PremiumGate(fullAccess, "Powtórka błędów", openPremium, { navController.popBackStack() }) {
+                        val version = requireNotNull(entry.arguments?.getString("version"))
+                        val ids = JSONArray(requireNotNull(entry.arguments?.getString("ids")))
+                        StudyDestination(
+                            datasetVersion = version,
+                            features = features,
+                            category = category,
+                            initialMistakeIds = List(ids.length(), ids::getString).toSet(),
+                            onBack = { navController.popBackStack() },
+                            onStats = { navController.selectTab(AppTab.PROGRESS) },
+                            speech = speech,
+                        )
+                    }
                 }
                 composable(PlanRoute) {
-                    val plan by planModel.plan.collectAsStateWithLifecycle()
-                    StudyPlanScreen(
-                        plan, studyGoal, onStudyGoalChange, openToday, openSession,
-                        onBack = { navController.popBackStack() },
-                        onRetry = planModel::reload,
-                        opening = openingStudy,
-                        customGoal = planOptions.count.takeIf { planOptions.newPercent != null },
-                        onPersonalize = if (premium == null) null else { { openPremiumScreen(PremiumPlanRoute) } },
-                    )
+                    PremiumGate(fullAccess, "Plan nauki", openPremium, { navController.popBackStack() }) {
+                        val plan by planModel.plan.collectAsStateWithLifecycle()
+                        StudyPlanScreen(
+                            plan, studyGoal, onStudyGoalChange, openToday, openSession,
+                            onBack = { navController.popBackStack() },
+                            onRetry = planModel::reload,
+                            opening = openingStudy,
+                            customGoal = planOptions.count.takeIf { planOptions.newPercent != null },
+                            onPersonalize = if (premium == null) null else { { openPremiumScreen(PremiumPlanRoute) } },
+                        )
+                    }
                 }
                 composable(ReadinessRoute) {
-                    val readiness by planModel.readiness.collectAsStateWithLifecycle()
-                    ExamReadinessScreen(
-                        readiness, onBack = { navController.popBackStack() }, onRetry = planModel::reload,
-                        onPlan = openPlan, onExam = { navController.openExam(ExamMode.WORD) },
-                    )
+                    PremiumGate(fullAccess, "Gotowość do egzaminu", openPremium, { navController.popBackStack() }) {
+                        val readiness by planModel.readiness.collectAsStateWithLifecycle()
+                        ExamReadinessScreen(
+                            readiness, onBack = { navController.popBackStack() }, onRetry = planModel::reload,
+                            onPlan = openPlan, onExam = { navController.openExam(ExamMode.WORD) },
+                        )
+                    }
                 }
                 composable(SmartSessionRoute, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) { entry ->
-                    val id = requireNotNull(entry.arguments?.getString("sessionId"))
-                    val sessionModel: ReviewSessionViewModel = viewModel(
-                        key = "review-session:$id:${state.datasetVersion.orEmpty()}",
-                        factory = remember(id, planModel, features) {
-                            viewModelFactory {
-                                initializer {
-                                    ReviewSessionViewModel(
-                                        id, state.datasetVersion.orEmpty(), planModel.catalog, features.studyReviewRepository,
-                                        features.studyProgressRepository,
-                                    )
+                    PremiumGate(fullAccess, "Sesja nauki", openPremium, { navController.popBackStack() }) {
+                        val id = requireNotNull(entry.arguments?.getString("sessionId"))
+                        val sessionModel: ReviewSessionViewModel = viewModel(
+                            key = "review-session:$id:${state.datasetVersion.orEmpty()}",
+                            factory = remember(id, planModel, features) {
+                                viewModelFactory {
+                                    initializer {
+                                        ReviewSessionViewModel(
+                                            id, state.datasetVersion.orEmpty(), planModel.catalog, features.studyReviewRepository,
+                                            features.studyProgressRepository,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                    )
-                    ReviewSessionScreen(
-                        model = sessionModel,
-                        media = features.mediaRepository,
-                        onBack = { navController.popBackStack() },
-                        onReloadCatalog = planModel::reload,
-                        premiumActive = activePremium,
-                        theory = features.theory?.content,
-                        speech = speech,
-                        onPremium = openPremium,
-                        onPlan = {
-                            navController.popBackStack()
-                            if (navController.currentDestination?.route != PlanRoute) openPlan()
-                        },
-                    )
+                            },
+                        )
+                        ReviewSessionScreen(
+                            model = sessionModel,
+                            media = features.mediaRepository,
+                            onBack = { navController.popBackStack() },
+                            onReloadCatalog = planModel::reload,
+                            premiumActive = activePremium,
+                            theory = features.theory?.content,
+                            speech = speech,
+                            onPremium = openPremium,
+                            onPlan = {
+                                navController.popBackStack()
+                                if (navController.currentDestination?.route != PlanRoute) openPlan()
+                            },
+                        )
+                    }
                 }
                 if (premium != null) {
                     composable(PremiumOfferRoute) {
@@ -653,6 +708,9 @@ internal fun PrawkoApp(
                         isDemo = features.isDemo,
                         preferredMode = preferences.examMode,
                         category = category,
+                        allowQuick = fullAccess,
+                        quota = quota,
+                        onPremium = openPremium.takeUnless { fullAccess },
                         requestedMode = ExamMode.entries.firstOrNull { it.name == requested },
                         onModeRequestHandled = { entry.savedStateHandle.set<String?>(ExamModeRequest, null) },
                         onRunningChanged = { running ->
@@ -662,6 +720,7 @@ internal fun PrawkoApp(
                         onModeSelected = onExamModeChange,
                         onBack = { navController.popBackStack() },
                         onResult = { id ->
+                            justCompleted = id
                             navController.navigate("result/${Uri.encode(id)}") {
                                 popUpTo(AppTab.EXAM.route) { inclusive = true }
                                 launchSingleTop = true
@@ -673,30 +732,38 @@ internal fun PrawkoApp(
                     route = ResultRoute,
                     arguments = listOf(navArgument("attemptId") { type = NavType.StringType }),
                 ) { entry ->
-                    ExamResultScreen(
-                        attemptId = requireNotNull(entry.arguments?.getString("attemptId")),
-                        examRepository = features.examRepository,
-                        questionRepository = features.questionRepository,
-                        isDemo = features.isDemo,
-                        onBack = { navController.popBackStack() },
-                        onNewExam = { navController.openExam(it) },
-                        onStudy = { navController.selectTab(AppTab.STUDY) },
-                        onHistory = {
-                            val previous = navController.previousBackStackEntry?.destination?.route
-                            if (previous == HistoryRoute || previous == AppTab.PROGRESS.route) {
-                                navController.popBackStack()
-                            } else {
-                                navController.navigate(HistoryRoute) {
-                                    popUpTo(AppTab.DASHBOARD.route)
-                                    launchSingleTop = true
+                    val id = requireNotNull(entry.arguments?.getString("attemptId"))
+                    val trialResults = if (fullAccess || id == justCompleted) emptyList()
+                    else features.trialResults?.collectAsStateWithLifecycle(initialValue = null)?.value
+                    if (trialResults == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else if (fullAccess || id == justCompleted || trialResults.any { it.session.id == id }) {
+                        ExamResultScreen(
+                            attemptId = id,
+                            trialReview = !fullAccess,
+                            examRepository = features.examRepository,
+                            questionRepository = features.questionRepository,
+                            isDemo = features.isDemo,
+                            onBack = { navController.popBackStack() },
+                            onNewExam = { navController.openExam(it) },
+                            onStudy = { navController.selectTab(AppTab.STUDY) },
+                            onHistory = {
+                                val previous = navController.previousBackStackEntry?.destination?.route
+                                if (previous == HistoryRoute || previous == AppTab.PROGRESS.route) {
+                                    navController.popBackStack()
+                                } else {
+                                    navController.navigate(HistoryRoute) {
+                                        popUpTo(AppTab.DASHBOARD.route)
+                                        launchSingleTop = true
+                                    }
                                 }
-                            }
-                        },
-                        onPracticeMistakes = { version, ids ->
-                            val encodedIds = Uri.encode(JSONArray(ids.toList().sorted()).toString())
-                            navController.navigate("study/review/${Uri.encode(version)}?ids=$encodedIds")
-                        },
-                    )
+                            },
+                            onPracticeMistakes = { version, ids ->
+                                val encodedIds = Uri.encode(JSONArray(ids.toList().sorted()).toString())
+                                navController.navigate("study/review/${Uri.encode(version)}?ids=$encodedIds")
+                            },
+                        )
+                    } else PremiumLocked("Wynik egzaminu", openPremium) { navController.popBackStack() }
                 }
                 features.catalogPreviewSettings?.let { catalogSettings ->
                     composable(TestToolsRoute) {
@@ -728,18 +795,25 @@ internal fun PrawkoApp(
                 }
                 features.mediaDownloader?.let { downloader ->
                     composable(MediaDownloadRoute) {
-                        if (state.datasetVersion == downloader.version) {
-                            MediaDownloadScreen(downloader, showTestSetup = features.catalogPreviewSettings != null) {
-                                navController.popBackStack()
+                        PremiumGate(fullAccess, "Multimedia offline", openPremium, { navController.popBackStack() }) {
+                            if (state.datasetVersion == downloader.version) {
+                                MediaDownloadScreen(downloader, showTestSetup = features.catalogPreviewSettings != null) {
+                                    navController.popBackStack()
+                                }
+                            } else {
+                                LaunchedEffect(Unit) { navController.popBackStack() }
                             }
-                        } else {
-                            LaunchedEffect(Unit) { navController.popBackStack() }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PremiumGate(available: Boolean, title: String, onPremium: () -> Unit, onBack: () -> Unit, content: @Composable () -> Unit) {
+    if (available) content() else PremiumLocked(title, onPremium, onBack)
 }
 
 @Composable

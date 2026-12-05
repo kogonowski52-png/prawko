@@ -32,7 +32,7 @@ import pl.prawko.app.data.theory.TheoryProgressDao
         TheoryProgress::class,
         TheoryAttempt::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 internal abstract class PrawkoDatabase : RoomDatabase() {

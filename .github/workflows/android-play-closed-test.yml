@@ -10,7 +10,11 @@ on:
       version_name:
         description: Version displayed in Google Play
         type: string
-        default: '1.4.0'
+        default: '1.9.0'
+      highest_play_version_code:
+        description: Highest versionCode already used in Play Console (all tracks and drafts)
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -21,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/feature/zdajko-1-9-prepaid-premium'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -33,17 +37,57 @@ jobs:
       PRAWKO_PREMIUM_VERIFY_URL: ${{ vars.PRAWKO_PREMIUM_VERIFY_URL }}
       PRAWKO_PREMIUM_PUBLIC_KEY: ${{ vars.PRAWKO_PREMIUM_PUBLIC_KEY }}
       ZDAJKO_VERSION_NAME: ${{ inputs.version_name }}
+      HIGHEST_PLAY_VERSION_CODE: ${{ inputs.highest_play_version_code }}
 
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
+      - name: Validate release version
+        shell: bash
+        run: |
+          if [[ "$ZDAJKO_VERSION_NAME" != '1.9.0' ]]; then
+            echo '::error::This branch builds Zdajko 1.9.0 only.'
+            exit 1
+          fi
+          if [[ ! "$HIGHEST_PLAY_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo '::error::Enter the highest versionCode actually used in Play Console.'
+            exit 1
+          fi
+          if (( HIGHEST_PLAY_VERSION_CODE >= 2100000000 )); then
+            echo '::error::Cannot allocate a higher valid Google Play versionCode.'
+            exit 1
+          fi
+          version_code=$((10000 + GITHUB_RUN_NUMBER))
+          if (( version_code <= HIGHEST_PLAY_VERSION_CODE )); then
+            version_code=$((HIGHEST_PLAY_VERSION_CODE + 1))
+          fi
+          if (( version_code <= 10011 )); then
+            version_code=10012
+          fi
+          if (( version_code > 2100000000 )); then
+            echo '::error::versionCode exceeds the Google Play limit.'
+            exit 1
+          fi
+          echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "Building Zdajko $ZDAJKO_VERSION_NAME ($version_code)."
+
       - name: Verify release configuration and fetch the approved catalog
         env:
           PRAWKO_PLAY_CATALOG_URL: ${{ secrets.PRAWKO_PLAY_CATALOG_URL }}
           PRAWKO_PLAY_SIGNING_CONFIGURED: ${{ secrets.PRAWKO_PLAY_UPLOAD_SIGNING != '' }}
-        run: python3 tools/verify_play_release.py prepare --directory "$RUNNER_TEMP/zdajko-catalog"
+        run: |
+          python3 tools/verify_play_release.py prepare --directory "$RUNNER_TEMP/zdajko-catalog"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          catalog = json.loads((Path(os.environ["RUNNER_TEMP"]) / "zdajko-catalog" / "questions.json").read_text(encoding="utf-8"))
+          required = {"A", "B", "C", "D", "T"}
+          if catalog.get("schemaVersion") != 2 or set(catalog.get("enabledCategories", [])) != required:
+              raise SystemExit("Zdajko 1.9 requires the approved production catalog with active A, B, C, D and T.")
+          print("All five required categories are enabled.")
+          PY
 
       - uses: actions/setup-java@v5
         with:
@@ -60,12 +104,7 @@ jobs:
 
       - name: Test, lint and build Zdajko
         run: |
-          version_code=$((10000 + GITHUB_RUN_NUMBER))
-          if (( version_code <= 10009 )); then
-            echo '::error::An update must have a versionCode higher than 10009.'
-            exit 1
-          fi
-          echo "ZDAJKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          version_code="$ZDAJKO_VERSION_CODE"
           if [[ -z "$PRAWKO_PREMIUM_VERIFY_URL" && -z "$PRAWKO_PREMIUM_PUBLIC_KEY" ]]; then
             echo '::notice title=Zdajko Premium::This bundle has checkout disabled until the Premium verifier is configured.'
           fi

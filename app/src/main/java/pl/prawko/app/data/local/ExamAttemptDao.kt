@@ -9,9 +9,22 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import pl.prawko.app.domain.AnswerChoice
 import pl.prawko.app.domain.LicenseCategory
+import pl.prawko.app.domain.exam.ExamTrialQuota
+
+private const val TrialQuotaQuery = """
+    SELECT COUNT(CASE WHEN trialUse = 'USED' THEN 1 END) AS used,
+           COUNT(CASE WHEN trialUse = 'RESERVED' AND activeSlot = 1 THEN 1 END) AS reserved
+    FROM exam_attempts
+"""
 
 @Dao
 internal interface ExamAttemptDao {
+    @Query(TrialQuotaQuery)
+    fun observeTrialQuota(): Flow<ExamTrialQuota>
+
+    @Query(TrialQuotaQuery)
+    suspend fun trialQuota(): ExamTrialQuota
+
     @Transaction
     @Query("SELECT * FROM exam_attempts WHERE category = :category AND activeSlot = 1")
     fun observeActive(category: LicenseCategory): Flow<ExamAttemptWithQuestions?>
@@ -25,8 +38,8 @@ internal interface ExamAttemptDao {
     suspend fun attempt(id: String, category: LicenseCategory): ExamAttemptWithQuestions?
 
     @Transaction
-    @Query("SELECT * FROM exam_attempts WHERE category = :category AND completedAtEpochMs IS NOT NULL ORDER BY completedAtEpochMs DESC, id DESC")
-    fun observeResults(category: LicenseCategory): Flow<List<ExamAttemptWithQuestions>>
+    @Query("SELECT * FROM exam_attempts WHERE category = :category AND completedAtEpochMs IS NOT NULL AND (:onlyTrials = 0 OR trialUse = 'USED') ORDER BY completedAtEpochMs DESC, id DESC")
+    fun observeResults(category: LicenseCategory, onlyTrials: Boolean = false): Flow<List<ExamAttemptWithQuestions>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAttempt(attempt: ExamAttemptEntity): Long

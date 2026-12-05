@@ -149,5 +149,42 @@ class PlayReleaseTest(unittest.TestCase):
                     release.inspect_bundle(path, Path("bundletool.jar"), "0" * 64, 10001, "1.0.0")
 
 
+    def test_19_bundle_requires_exact_theory_assets_and_rejects_extras(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "fixture.aab"
+            dumps = {"manifest": "<manifest />", "config": '{"optimizations":{"uncompressNativeLibraries":{"alignment":"PAGE_ALIGNMENT_16K"}}}'}
+            def write_bundle(assets):
+                with ZipFile(path, "w") as archive:
+                    for name in assets:
+                        archive.writestr(name, b"synthetic fixture")
+            expected = release.BUNDLE_ASSETS | release.THEORY_ASSETS
+            with (patch.object(release.subprocess, "run"),
+                  patch.object(release.subprocess, "check_output", side_effect=lambda command, **_: dumps[command[4]]),
+                  patch.object(release, "inspect_manifest"),
+                  patch.object(release, "validate_release", return_value={"questions": []}),
+                  patch.object(release, "validate_road_signs", return_value={"version": "test", "signs": 1, "graphics": 1}),
+                  patch.object(release, "verify_theory_assets") as verify,
+                  patch("builtins.print")):
+                write_bundle(expected)
+                release.inspect_bundle(path, Path("bundletool.jar"), "0" * 64, 10012, "1.9.0")
+                verify.assert_called_once()
+                for invalid in (expected - {release.THEORY_ROOT + "lessons.json"},
+                                expected | {release.THEORY_ROOT + "unapproved.json"}):
+                    write_bundle(invalid)
+                    with self.assertRaisesRegex(ValueError, "jedyne pliki assets"):
+                        release.inspect_bundle(path, Path("bundletool.jar"), "0" * 64, 10012, "1.9.0")
+
+    def test_theory_bundle_rejects_modified_approved_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "fixture.aab"
+            with ZipFile(path, "w") as archive:
+                for name in release.THEORY_FILES:
+                    data = (release.DEFAULT_ASSETS / "theory" / name).read_bytes()
+                    archive.writestr(release.THEORY_ROOT + name,
+                                     data + b" " if name == "lessons.json" else data)
+            with ZipFile(path) as archive, self.assertRaisesRegex(ValueError, "różni się od zatwierdzonego"):
+                release.verify_theory_assets(archive, {"questions": []})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -61,11 +61,13 @@ class MainActivity : ComponentActivity() {
             val category = state.preferences?.category ?: LicenseCategory.B
             val features = remember(category) {
                 val progress = container.studyProgress(category)
+                val exams = container.exams(category)
+                val premium = container.premium
                 PrawkoFeatures(
                     questionRepository = container.questions(category),
                     studyProgressRepository = progress,
                     studyReviewRepository = container.studyReviews(progress),
-                    examRepository = container.exams(category),
+                    examRepository = exams,
                     mediaRepository = container.mediaRepository,
                     isDemo = BuildConfig.PRAWKO_DEMO,
                     isQa = BuildConfig.PRAWKO_QA,
@@ -76,7 +78,9 @@ class MainActivity : ComponentActivity() {
                     catalogPreviewSettings = container.catalogPreview?.settings,
                     mediaFolderImport = if (container.catalogPreview != null) container.mediaFolderImport else null,
                     mediaDownloader = container.mediaDownloader.takeIf { category == LicenseCategory.B },
-                    premium = container.premium,
+                    premium = premium,
+                    trialQuota = premium?.let { container.trialQuota() },
+                    trialResults = premium?.let { exams.observeResults(onlyTrials = true) },
                     categorySummaries = if (BuildConfig.PRAWKO_DEMO) null else container::categorySummaries,
                     theory = container.theory,
                     roadSigns = RoadSignsFeature(container.roadSigns, container.roadSignAssets::catalog, container.roadSignAssets::bitmap),

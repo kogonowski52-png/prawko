@@ -62,6 +62,8 @@ import pl.prawko.app.domain.QuestionRepository
 import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamMode
+import pl.prawko.app.domain.exam.ExamTrialQuota
+import pl.prawko.app.domain.exam.FreeWordExamLimit
 import pl.prawko.app.domain.exam.ExamRules
 import pl.prawko.app.ui.components.PrawkoIcon
 import pl.prawko.app.ui.components.ContentCard
@@ -73,7 +75,7 @@ import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
 @Composable
-fun ExamScreen(
+internal fun ExamScreen(
     questionRepository: QuestionRepository,
     examRepository: ExamRepository,
     mediaRepository: MediaRepository,
@@ -87,6 +89,9 @@ fun ExamScreen(
     requestedMode: ExamMode? = null,
     onModeRequestHandled: () -> Unit = {},
     onRunningChanged: (Boolean) -> Unit = {},
+    allowQuick: Boolean = true,
+    quota: ExamTrialQuota? = null,
+    onPremium: (() -> Unit)? = null,
 ) {
     val application = LocalContext.current.applicationContext
     val factory = remember(questionRepository, examRepository, mediaRepository, category, application) {
@@ -116,6 +121,7 @@ fun ExamScreen(
             onModeRequestHandled()
         }
     }
+    val selectedMode = if (allowQuick) mode else ExamMode.WORD
     val completed = state as? ExamScreenState.Result
     LaunchedEffect(completed?.sessionId) {
         completed?.let { onResult(it.sessionId) }
@@ -128,14 +134,16 @@ fun ExamScreen(
         isDemo = isDemo,
         onBack = onBack,
         onRetry = viewModel::refresh,
-        onStart = { viewModel.start(mode) },
+        onStart = { viewModel.start(selectedMode) },
         onChoose = viewModel::choose,
         onSubmit = viewModel::submit,
         onAbandon = viewModel::abandon,
         onMediaUnavailable = viewModel::mediaUnavailable,
         onMediaReady = viewModel::mediaReady,
         modifier = modifier,
-        mode = mode,
+        mode = selectedMode,
+        onPremium = onPremium,
+        quota = quota,
         onModeSelected = {
             mode = it
             onModeSelected(it)
@@ -160,6 +168,8 @@ internal fun ExamContent(
     mode: ExamMode = ExamMode.WORD,
     onModeSelected: (ExamMode) -> Unit = {},
     onMediaReady: (String) -> Unit = {},
+    quota: ExamTrialQuota? = null,
+    onPremium: (() -> Unit)? = null,
 ) {
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val running = state as? ExamScreenState.Running
@@ -185,6 +195,8 @@ internal fun ExamContent(
                 onStart = onStart,
                 mode = mode,
                 onModeSelected = onModeSelected,
+                quota = quota,
+                onPremium = onPremium,
             )
         }
     }
@@ -237,6 +249,8 @@ private fun ExamOverview(
     onStart: () -> Unit,
     mode: ExamMode,
     onModeSelected: (ExamMode) -> Unit,
+    quota: ExamTrialQuota? = null,
+    onPremium: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -265,7 +279,7 @@ private fun ExamOverview(
                 Text("Spróbuj ponownie. Zatwierdzone odpowiedzi są zapisywane w trakcie próby.")
                 TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.Start)) { Text("Spróbuj ponownie") }
             }
-            is ExamScreenState.Intro -> ExamPlan(state, mode, onModeSelected, onRetry, onStart)
+            is ExamScreenState.Intro -> ExamPlan(state, mode, onModeSelected, onRetry, onStart, quota, onPremium)
             is ExamScreenState.Result -> ExamNotice("Wynik zapisany") {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             }
@@ -281,7 +295,10 @@ private fun ExamPlan(
     onModeSelected: (ExamMode) -> Unit,
     onRetry: () -> Unit,
     onStart: () -> Unit,
+    quota: ExamTrialQuota?,
+    onPremium: (() -> Unit)?,
 ) {
+    val trial = onPremium != null
     Surface(
         color = PrawkoPalette.Hero,
         contentColor = Color.White,
@@ -296,7 +313,21 @@ private fun ExamPlan(
             }
         }
     }
-    if (state.shortages.isEmpty()) {
+    if (trial) {
+        ExamNotice(when (quota?.remaining) {
+            null -> "Wczytywanie darmowych prób"
+            0 -> "Wykorzystano darmowe egzaminy"
+            else -> "Darmowe próby · ${quota.remaining} z $FreeWordExamLimit"
+        }) {
+            Text("WORD · 25 minut. W podstawowych 20 s na zapoznanie się i 15 s na odpowiedź. W specjalistycznych 50 s.")
+            when {
+                quota == null || quota.remaining == 0 -> Unit
+                !quota.canReserve -> Text("Wznów otwarte próby w ich kategoriach. Po zapisaniu pierwszej odpowiedzi próba zostanie zaliczona do limitu.")
+                else -> Text("Limit jest wspólny dla wszystkich kategorii. Próbę wykorzystasz po zapisaniu pierwszej odpowiedzi.")
+            }
+        }
+    }
+    if (state.shortages.isEmpty() && !trial) {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Wybierz tryb", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             val quick: @Composable (Modifier) -> Unit = { modifier ->
@@ -320,10 +351,13 @@ private fun ExamPlan(
             }
         }
         Text("Po przejściu dalej odpowiedź zostaje zapisana.", style = MaterialTheme.typography.bodySmall)
-    } else {
+    } else if (state.shortages.isNotEmpty()) {
         ExamNotice("Za mało gotowych pytań") {
             if (state.shortages.any { it.unavailableMedia > 0 }) {
-                Text("Brakuje zdjęć lub filmów. Połącz się z internetem i sprawdź ponownie albo zapisz multimedia offline w Ustawieniach.")
+                Text(
+                    if (trial) "Brakuje zdjęć lub filmów. Połącz się z internetem i sprawdź ponownie."
+                    else "Brakuje zdjęć lub filmów. Połącz się z internetem i sprawdź ponownie albo zapisz multimedia offline w Ustawieniach.",
+                )
             } else {
                 Text("Egzamin uruchomi się, gdy katalog będzie zawierał wystarczającą liczbę pytań w poniższych grupach.")
             }
@@ -347,13 +381,14 @@ private fun ExamPlan(
             }
         }
     }
+    val showOffer = quota?.remaining == 0 && onPremium != null
     Button(
-        onClick = onStart,
-        enabled = state.shortages.isEmpty(),
+        onClick = if (showOffer) requireNotNull(onPremium) else onStart,
+        enabled = showOffer || state.shortages.isEmpty() && (!trial || quota?.canReserve == true),
         modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Text("Rozpocznij egzamin")
+        Text(if (showOffer) "Odblokuj pełną aplikację" else "Rozpocznij egzamin")
     }
     if (state.shortages.isNotEmpty()) {
         OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

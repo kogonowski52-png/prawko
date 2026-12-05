@@ -9,6 +9,8 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 
 internal val MediaVersionPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 internal val MediaPathPattern = Regex("media/([0-9a-f]{64})\\.(jpg|mp4)")
@@ -155,13 +157,11 @@ internal class MediaPackStore(
             // Publishing the receipt makes all of this pack's assets visible at once.
             publishing = true
             for (file in manifest.newFiles) {
-                if (!File(work, file.path).renameTo(File(versionFolder, file.path))) {
-                    throw IOException("Nie udało się zapisać pliku multimedialnego.")
-                }
+                publishAtomically(File(work, file.path), File(versionFolder, file.path),
+                    "Nie udało się zapisać pliku multimedialnego.")
             }
-            if (!receipt.renameTo(File(receiptFolder, expectedZipSha256))) {
-                throw IOException("Nie udało się zatwierdzić zapisanej paczki.")
-            }
+            publishAtomically(receipt, File(receiptFolder, expectedZipSha256),
+                "Nie udało się zatwierdzić zapisanej paczki.")
             committed = true
             invalidateIndex(datasetVersion)
             return MediaPackInstallation(manifest.pack.packId, manifest.pack.files.size)
@@ -303,6 +303,16 @@ private fun InputStream.readAtMost(limit: Long, checkpoint: () -> Unit = {}): St
     val output = ByteArrayOutputStream()
     copyAndHash(this, output, limit, checkpoint)
     return output.toString(Charsets.UTF_8.name())
+}
+
+// The source and target are on the same filesystem. Unlike File.renameTo,
+// Okio's NIO-backed JVM implementation also replaces existing files on Windows.
+private fun publishAtomically(source: File, target: File, message: String) {
+    try {
+        FileSystem.SYSTEM.atomicMove(source.toOkioPath(), target.toOkioPath())
+    } catch (failure: IOException) {
+        throw IOException(message, failure)
+    }
 }
 
 private fun ensureDirectory(file: File) {
