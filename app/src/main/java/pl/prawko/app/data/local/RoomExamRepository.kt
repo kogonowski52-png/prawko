@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.map
 import pl.prawko.app.domain.LicenseCategory
 import pl.prawko.app.domain.exam.ExamAnswer
 import pl.prawko.app.domain.exam.ExamHistoryItem
+import pl.prawko.app.domain.exam.ExamMode
 import pl.prawko.app.domain.exam.ExamQuestion
 import pl.prawko.app.domain.exam.ExamRepository
 import pl.prawko.app.domain.exam.ExamSession
@@ -14,6 +15,7 @@ import pl.prawko.app.domain.exam.ExamSession
 internal class RoomExamRepository(
     private val database: PrawkoDatabase,
     private val category: LicenseCategory = LicenseCategory.B,
+    private val hasPremium: (() -> Boolean)? = null,
 ) : ExamRepository {
     private val dao = database.examAttemptDao()
 
@@ -24,7 +26,9 @@ internal class RoomExamRepository(
     override fun observeSession(sessionId: String): Flow<ExamSession?> =
         dao.observeAttempt(sessionId, category).map { it?.toSession() }.distinctUntilChanged()
 
-    override fun observeResults(): Flow<List<ExamHistoryItem>> = dao.observeResults(category)
+    override fun observeResults() = observeResults(onlyTrials = false)
+
+    fun observeResults(onlyTrials: Boolean): Flow<List<ExamHistoryItem>> = dao.observeResults(category, onlyTrials)
         .map { rows ->
             rows.map {
                 ExamHistoryItem(it.toSession(), requireNotNull(it.attempt.completedAtEpochMs))
@@ -36,7 +40,11 @@ internal class RoomExamRepository(
         require(session.category == category && session.id.isNotBlank() && session.datasetVersion.isNotBlank())
         require(session.completion == null && session.completedAtEpochMs == null)
         require(session.questions.isNotEmpty() && session.answers.isEmpty() && session.selection == null)
-        if (dao.insertAttempt(session.toEntity()) == -1L) return@withTransaction false
+        val trial = if (hasPremium?.invoke() == false) {
+            if (session.mode != ExamMode.WORD || !dao.trialQuota().canReserve) return@withTransaction false
+            ExamTrialUse.RESERVED
+        } else ExamTrialUse.NONE
+        if (dao.insertAttempt(session.toEntity(trial)) == -1L) return@withTransaction false
         dao.insertQuestions(
             session.questions.mapIndexed { position, question ->
                 ExamAttemptQuestionEntity(
@@ -55,11 +63,19 @@ internal class RoomExamRepository(
 
     override suspend fun save(previous: ExamSession, session: ExamSession): Boolean = database.withTransaction {
         checkTransition(previous, session)
-        val stored = dao.attempt(previous.id, category)?.toSession() ?: return@withTransaction false
+        val attempt = dao.attempt(previous.id, category) ?: return@withTransaction false
+        val stored = attempt.toSession()
         if (stored == session) return@withTransaction true
         if (stored != previous || stored.completion != null) return@withTransaction false
 
-        dao.updateAttempt(session.toEntity())
+        val firstChoice = session.answers.drop(previous.answers.size).any { it.choice != null }
+        val trial = when {
+            attempt.attempt.trialUse != ExamTrialUse.RESERVED -> attempt.attempt.trialUse
+            firstChoice -> ExamTrialUse.USED
+            session.completion != null -> ExamTrialUse.NONE
+            else -> ExamTrialUse.RESERVED
+        }
+        dao.updateAttempt(session.toEntity(trial))
         for (position in previous.answers.size until session.answers.size) {
             val answer = session.answers[position]
             check(dao.commitAnswer(session.id, position, answer.choice) == 1)
@@ -80,7 +96,7 @@ internal class RoomExamRepository(
     }
 }
 
-private fun ExamSession.toEntity() = ExamAttemptEntity(
+private fun ExamSession.toEntity(trial: ExamTrialUse) = ExamAttemptEntity(
     id = id,
     datasetVersion = datasetVersion,
     category = category,
@@ -95,6 +111,7 @@ private fun ExamSession.toEntity() = ExamAttemptEntity(
     mode = mode,
     waitingForMediaSinceMs = waitingForMediaSinceMs,
     mediaWaitMs = mediaWaitMs,
+    trialUse = trial,
 )
 
 private fun ExamAttemptWithQuestions.toSession(): ExamSession {

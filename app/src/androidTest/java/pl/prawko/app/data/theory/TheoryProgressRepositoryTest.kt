@@ -1,5 +1,6 @@
 package pl.prawko.app.data.theory
 
+import pl.prawko.app.data.local.MIGRATION_10_11
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -32,11 +33,11 @@ class TheoryProgressRepositoryTest {
             val content = TheoryContent(assets::open, RoadSignsAssets(assets))
             val summary = content.index().topics.single { it.id == "pierwszenstwo" }.lessons.single()
             val lesson = content.lesson(summary)
-            fun open() = Room.databaseBuilder(context, PrawkoDatabase::class.java, name).addMigrations(MIGRATION_9_10).build()
+            fun open() = Room.databaseBuilder(context, PrawkoDatabase::class.java, name).addMigrations(MIGRATION_9_10, MIGRATION_10_11).build()
             val initial = open()
             try {
                 val connection = initial.openHelper.readableDatabase
-                assertEquals(10, connection.version)
+                assertEquals(11, connection.version)
                 connection.query("SELECT favorite FROM road_sign_progress WHERE signId = 'DEMO-A-7'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals(1, cursor.getInt(0))

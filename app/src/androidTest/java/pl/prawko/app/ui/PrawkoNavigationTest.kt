@@ -57,6 +57,7 @@ import pl.prawko.app.domain.CategorySummary
 import pl.prawko.app.domain.premium.BillingRepository
 import pl.prawko.app.domain.premium.BillingStatus
 import pl.prawko.app.domain.premium.PlayCode
+import pl.prawko.app.domain.premium.PremiumPlan
 import pl.prawko.app.domain.premium.PremiumEntitlement
 import pl.prawko.app.domain.premium.PremiumState
 import pl.prawko.app.domain.LicenseCategory
@@ -113,7 +114,7 @@ class PrawkoNavigationTest {
         assertEquals(380, catalog.signs.size)
         val signs = RoadSignsFeature(RoadSignsRepository(database), { catalog }, assets::bitmap)
         val driverCenter = DriverCenterFeature(DriverCenterService(TestDriverCenterStore(), NoDriverReminders))
-        val premium = PremiumServices(TestBilling()) { PlayCode.ERROR }
+        val premium = PremiumServices(TestBilling(), { _, _, _ -> PlayCode.ERROR })
         showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = premium, driverCenter = driverCenter, roadSigns = signs)
 
         val dashboard = compose.onNodeWithTag("dashboard")
@@ -393,14 +394,18 @@ class PrawkoNavigationTest {
     @Test
     fun premiumRoutesRefreshAccessAndKeepFreeSettingsAvailable() {
         val billing = TestBilling()
-        showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = PremiumServices(billing) { PlayCode.ERROR })
+        showApp(UserPreferences(onboardingCompleted = true), demo = true, premium = PremiumServices(billing, { _, _, _ -> PlayCode.ERROR }))
         compose.onNodeWithText("Ustawienia").performClick()
         awaitText("Zdajko Premium").performScrollTo().performClick()
-        awaitText("Odblokuj Premium").performScrollTo().assertIsNotEnabled()
-        awaitText("Oferta jest obecnie niedostępna w Google Play dla tego konta.").assertIsDisplayed()
+        compose.onNodeWithTag("premium-offer").performScrollToNode(hasText("Kup dostęp na 1 miesiąc"))
+        awaitText("Kup dostęp na 1 miesiąc").assertIsNotEnabled()
+        compose.onNodeWithTag("premium-offer").performScrollToNode(hasText("Brak dostępnych pakietów Google Play dla tego konta."))
+        awaitText("Brak dostępnych pakietów Google Play dla tego konta.").assertIsDisplayed()
+        compose.onNodeWithTag("premium-offer").performScrollToNode(hasText("Przywróć zakup"))
         awaitText("Przywróć zakup").performScrollTo().performClick()
-        awaitText("Premium aktywne").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Odblokuj Premium").assertDoesNotExist()
+        compose.onNodeWithTag("premium-offer").performScrollToNode(hasText("Premium aktywne"))
+        awaitText("Premium aktywne").assertIsDisplayed()
+        compose.onNodeWithText("Kup dostęp na 1 miesiąc").assertDoesNotExist()
         compose.onNodeWithContentDescription("Wróć").performClick()
         compose.onNodeWithText("Nauka").performClick()
         awaitText("Trening PRO").performScrollTo().performClick()
@@ -413,6 +418,35 @@ class PrawkoNavigationTest {
         awaitText("Rozpocznij naukę").assertIsEnabled()
     }
 
+    @Test
+    fun freeNavigationKeepsExamAndSettingsAndRestoresLearningAfterActivation() {
+        val billing = TestBilling()
+        showApp(
+            UserPreferences(onboardingCompleted = true, examMode = ExamMode.QUICK),
+            demo = true,
+            premium = PremiumServices(billing, { _, _, _ -> PlayCode.ERROR }),
+            monetized = true,
+        )
+        awaitText("Masz 2 darmowe egzaminy próbne").assertIsDisplayed()
+        compose.onNodeWithText("Nauka").assertDoesNotExist()
+        compose.onNodeWithText("Postępy").assertDoesNotExist()
+        compose.onNodeWithText("Przejdź do egzaminu").performClick()
+        awaitText("Darmowe próby · 2 z 2").assertIsDisplayed()
+        compose.onNodeWithText("Szybki egzamin").assertDoesNotExist()
+        compose.onNodeWithText("Ustawienia").performClick()
+        awaitText("Zdajko Premium").performScrollTo().performClick()
+        compose.onNodeWithTag("premium-offer").performScrollToNode(hasText("Przywróć zakup"))
+        awaitText("Przywróć zakup").performClick()
+        compose.onNodeWithTag("premium-offer").performScrollToNode(hasText("Premium aktywne"))
+        awaitText("Premium aktywne").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć").performClick()
+        awaitText("Nauka").performClick()
+        awaitText("Rozpocznij naukę").assertIsEnabled()
+        compose.runOnIdle { billing.state.value = PremiumState(status = BillingStatus.EXPIRED) }
+        awaitText("Masz 2 darmowe egzaminy próbne").assertIsDisplayed()
+        compose.onNodeWithText("Nauka").assertDoesNotExist()
+    }
+
     private class TestBilling : BillingRepository {
         override val state = MutableStateFlow(PremiumState(status = BillingStatus.NO_PRODUCT))
 
@@ -423,7 +457,7 @@ class PrawkoNavigationTest {
             )
         }
 
-        override fun buy(launch: () -> PlayCode) = error("Instrumentation uses a test billing repository")
+        override fun buy(plan: PremiumPlan, launch: (String?) -> PlayCode) = error("Instrumentation uses a test billing repository")
     }
 
     private fun awaitText(text: String, substring: Boolean = false): SemanticsNodeInteraction {
@@ -478,6 +512,7 @@ class PrawkoNavigationTest {
         roadSigns: RoadSignsFeature? = null,
         theory: TheoryFeature? = null,
         qa: Boolean = false,
+        monetized: Boolean = false,
     ): String? {
         val full = DemoQuestionRepository()
         val repository = when {
@@ -504,6 +539,8 @@ class PrawkoNavigationTest {
             roadSigns = roadSigns,
             theory = theory,
             isQa = qa,
+            trialQuota = database.examAttemptDao().observeTrialQuota().takeIf { monetized },
+            trialResults = RoomExamRepository(database).observeResults(onlyTrials = true).takeIf { monetized },
         )
         val preferences = mutableStateOf(initialPreferences)
         compose.setContent {

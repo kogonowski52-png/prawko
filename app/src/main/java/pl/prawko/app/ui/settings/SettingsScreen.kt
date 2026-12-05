@@ -63,6 +63,7 @@ internal fun SettingsScreen(
     onPrivacyPolicy: (() -> Unit)? = null,
     onPremium: (() -> Unit)? = null,
     premiumActive: Boolean = false,
+    showOffline: Boolean = true,
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
 ) {
@@ -80,14 +81,14 @@ internal fun SettingsScreen(
             if (onPremium != null) {
                 ActionTile(
                     "Zdajko Premium", PrawkoSymbol.STAR, onPremium, Modifier.fillMaxWidth(),
-                    if (premiumActive) "Premium aktywne" else "Trening PRO, statystyki i własny plan", accent = true,
+                    if (premiumActive) "Premium aktywne" else "Pełny dostęp, pakiety czasowe i przywracanie zakupu", accent = true,
                 )
             }
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         AppearanceSettings(appearance, onAppearanceChange)
-                        OfflineSettings(offlineMedia, onDownload)
+                        if (showOffline) OfflineSettings(offlineMedia, onDownload)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         CatalogSettings(questionCount, category, onCategories)
@@ -96,7 +97,7 @@ internal fun SettingsScreen(
                 }
             } else {
                 AppearanceSettings(appearance, onAppearanceChange)
-                OfflineSettings(offlineMedia, onDownload)
+                if (showOffline) OfflineSettings(offlineMedia, onDownload)
                 CatalogSettings(questionCount, category, onCategories)
                 AboutSettings(appVersion, onTestTools, onPrivacyPolicy)
             }

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.AtomicFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -17,6 +19,8 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.File
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -30,7 +34,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import pl.prawko.app.BuildConfig
+import pl.prawko.app.domain.premium.LifetimeProductId
 import pl.prawko.app.domain.premium.PlayCode
+import pl.prawko.app.domain.premium.PremiumPlan
+import pl.prawko.app.domain.premium.PremiumPrice
 import pl.prawko.app.domain.premium.PremiumProductId
 
 internal fun createPremiumServices(context: Context, scope: CoroutineScope): PremiumServices {
@@ -40,9 +47,12 @@ internal fun createPremiumServices(context: Context, scope: CoroutineScope): Pre
         BuildConfig.PREMIUM_VERIFY_URL, BuildConfig.PREMIUM_PUBLIC_KEY, storage,
     )
     val network = context.getSystemService(ConnectivityManager::class.java)
+    val boot = try {
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }
+    } catch (_: SecurityException) { null }
     val repository = VerifiedBillingRepository(store, verifier, storage, scope, online = {
         network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-    }, now = ::epochSeconds)
+    }, clock = { BillingClock(SystemClock.elapsedRealtime(), boot) })
     return PremiumServices(repository, store::launch)
 }
 
@@ -50,49 +60,77 @@ private class GooglePlayStore(context: Context) : PlayStore {
     private val purchaseEvents = Channel<PlayReply<List<StorePurchase>>>(Channel.UNLIMITED)
     override val updates = purchaseEvents.receiveAsFlow()
     private val client = BillingClient.newBuilder(context)
-        .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().enablePrepaidPlans().build())
         .enableAutoServiceReconnection()
         .setListener { result, purchases -> purchaseEvents.trySend(PlayReply(result.code(), matching(purchases.orEmpty()))) }
         .build()
-    private var offer: Pair<ProductDetails, String>? = null
+    private var offers = emptyMap<PremiumPlan, Pair<ProductDetails, String>>()
 
     override suspend fun purchases(): PlayReply<List<StorePurchase>> {
         val connection = connect()
         if (connection != PlayCode.OK) return PlayReply(connection)
-        val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
+        val prepaid = queryPurchases(BillingClient.ProductType.SUBS)
+        val legacy = queryPurchases(BillingClient.ProductType.INAPP)
+        val code = if (prepaid.code != PlayCode.OK) prepaid.code else legacy.code
+        return PlayReply(code, prepaid.value.orEmpty() + legacy.value.orEmpty())
+    }
+
+    private suspend fun queryPurchases(type: String): PlayReply<List<StorePurchase>> {
+        val params = QueryPurchasesParams.newBuilder().setProductType(type).build()
         return callback { done ->
             client.queryPurchasesAsync(params) { result, purchases -> done(result.code(), matching(purchases)) }
         }
     }
 
-    override suspend fun price(): PlayReply<String> {
-        offer = null
+    override suspend fun offers(): PlayReply<Map<PremiumPlan, PremiumPrice>> {
+        offers = emptyMap()
         val connection = connect()
         if (connection != PlayCode.OK) return PlayReply(connection)
         val product = QueryProductDetailsParams.Product.newBuilder().setProductId(PremiumProductId)
-            .setProductType(BillingClient.ProductType.INAPP).build()
+            .setProductType(BillingClient.ProductType.SUBS).build()
         val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
         val result = callback { done ->
             client.queryProductDetailsAsync(params) { response, products -> done(response.code(), products.productDetailsList) }
         }
         if (result.code != PlayCode.OK) return PlayReply(result.code)
-        val details = result.value?.firstOrNull { it.productId == PremiumProductId && it.productType == BillingClient.ProductType.INAPP }
-            ?: return PlayReply(PlayCode.NO_PRODUCT)
-        val oneTime = details.oneTimePurchaseOfferDetailsList.orEmpty().singleOrNull {
-            it.rentalDetails == null && it.preorderDetails == null && it.offerId == null && it.purchaseOptionId == PurchaseOption
+        val details = result.value.orEmpty().singleOrNull {
+            it.productId == PremiumProductId && it.productType == BillingClient.ProductType.SUBS
         } ?: return PlayReply(PlayCode.NO_PRODUCT)
-        offer = details to (oneTime.offerToken ?: return PlayReply(PlayCode.NO_PRODUCT))
-        return PlayReply(PlayCode.OK, oneTime.formattedPrice)
+        val selected = mutableMapOf<PremiumPlan, Pair<ProductDetails, String>>()
+        val prices = buildMap {
+            for (plan in PremiumPlan.entries) {
+                val base = details.subscriptionOfferDetails.orEmpty().singleOrNull {
+                    it.basePlanId == plan.id && it.offerId == null && it.installmentPlanDetails == null
+                } ?: continue
+                val phase = base.pricingPhases.pricingPhaseList.singleOrNull() ?: continue
+                if (phase.recurrenceMode != ProductDetails.RecurrenceMode.NON_RECURRING || phase.billingPeriod != plan.period ||
+                    phase.formattedPrice.isBlank() || phase.priceAmountMicros <= 0 || !phase.priceCurrencyCode.matches(Regex("[A-Z]{3}")) ||
+                    base.offerToken.isBlank()
+                ) continue
+                selected[plan] = details to base.offerToken
+                put(plan, PremiumPrice(phase.formattedPrice, phase.priceAmountMicros, phase.priceCurrencyCode))
+            }
+        }
+        offers = selected
+        return PlayReply(if (prices.isEmpty()) PlayCode.NO_PRODUCT else PlayCode.OK, prices)
     }
 
-    fun launch(activity: Activity): PlayCode {
-        val current = offer ?: return PlayCode.NO_PRODUCT
+    @Suppress("DEPRECATION") // Billing 9.1 still accepts the subscription update mode with the old token.
+    fun launch(activity: Activity, plan: PremiumPlan, oldPurchaseToken: String?): PlayCode {
+        val current = offers[plan] ?: return PlayCode.NO_PRODUCT
         if (activity.isFinishing || activity.isDestroyed ||
             (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true
         ) return PlayCode.USER_CANCELED
         val product = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(current.first).setOfferToken(current.second).build()
-        val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product)).build()
+        val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product)).apply {
+            if (oldPurchaseToken != null) {
+                setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder()
+                    .setOldPurchaseToken(oldPurchaseToken)
+                    .setSubscriptionReplacementMode(BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE)
+                    .build())
+            }
+        }.build()
         return try {
             client.launchBillingFlow(activity, params).code()
         } catch (_: IllegalStateException) {
@@ -135,16 +173,16 @@ private class GooglePlayStore(context: Context) : PlayStore {
     }
 
     private fun matching(purchases: List<Purchase>): List<StorePurchase> = purchases.mapNotNull { purchase ->
-        if (purchase.products != listOf(PremiumProductId) || purchase.purchaseToken.isBlank()) return@mapNotNull null
-        when (purchase.purchaseState) {
-            Purchase.PurchaseState.PURCHASED -> StorePurchase(purchase.purchaseToken, PurchaseStage.PURCHASED)
-            Purchase.PurchaseState.PENDING -> StorePurchase(purchase.purchaseToken, PurchaseStage.PENDING)
-            else -> null
+        val product = purchase.products.singleOrNull()
+        if (product !in setOf(PremiumProductId, LifetimeProductId) || purchase.purchaseToken.isBlank()) return@mapNotNull null
+        val stage = when (purchase.purchaseState) {
+            Purchase.PurchaseState.PURCHASED -> PurchaseStage.PURCHASED
+            Purchase.PurchaseState.PENDING -> PurchaseStage.PENDING
+            else -> return@mapNotNull null
         }
+        StorePurchase(purchase.purchaseToken, requireNotNull(product), stage)
     }
 }
-
-private const val PurchaseOption = "lifetime"
 
 private fun BillingResult.code() = when (responseCode) {
     BillingResponseCode.OK -> PlayCode.OK
@@ -158,7 +196,7 @@ private fun BillingResult.code() = when (responseCode) {
 }
 
 private class PremiumStorage(directory: File) : EntitlementCache {
-    private val receipt = AtomicFile(File(directory, "premium-proof.json"))
+    private val proofFile = AtomicFile(File(directory, "premium-proof-v2.json"))
     private val identity = AtomicFile(File(directory, "premium-installation"))
     // Access is serialized by the billing repository and moved off the UI thread.
     private val installation by lazy {
@@ -168,9 +206,23 @@ private class PremiumStorage(directory: File) : EntitlementCache {
 
     fun installationId(): String = installation
 
-    override suspend fun read(): String? = withContext(Dispatchers.IO) { read(receipt) }
-    override suspend fun write(envelope: String) = withContext(Dispatchers.IO) { save(receipt, envelope) }
-    override suspend fun clear() = withContext(Dispatchers.IO) { receipt.delete() }
+    override suspend fun read(): CachedReceipt? = withContext(Dispatchers.IO) {
+        val stored = read(proofFile) ?: return@withContext null
+        runCatching {
+            val fields = JsonParser.parseString(stored).asJsonObject
+            val anchor = BillingClock(fields.get("elapsed").asLong, fields.get("boot")?.asInt)
+            CachedReceipt(fields.get("proof").asString, anchor)
+        }.getOrNull()
+    }
+    override suspend fun write(receipt: CachedReceipt) = withContext(Dispatchers.IO) {
+        val payload = JsonObject().apply {
+            addProperty("proof", receipt.envelope)
+            addProperty("elapsed", receipt.anchor.elapsedMillis)
+            receipt.anchor.bootCount?.let { addProperty("boot", it) }
+        }
+        save(proofFile, payload.toString())
+    }
+    override suspend fun clear() = withContext(Dispatchers.IO) { proofFile.delete() }
 
     private fun read(file: AtomicFile): String? = try {
         file.openRead().use { input ->
@@ -206,8 +258,6 @@ private fun java.io.InputStream.readNBytesCompat(buffer: ByteArray): Int {
     return count
 }
 
-private fun epochSeconds() = System.currentTimeMillis() / 1_000
-
 private class HttpPremiumVerifier(
     private val endpoint: String,
     publicKey: String,
@@ -217,21 +267,21 @@ private class HttpPremiumVerifier(
     override val configured = endpoint.isNotEmpty() && codec != null
     private var installation: String? = null
 
-    override suspend fun decode(envelope: String, now: Long) = withContext(Dispatchers.IO) {
+    override suspend fun decode(envelope: String) = withContext(Dispatchers.IO) {
         val id = installationId() ?: return@withContext null
-        codec?.read(envelope, id, now)
+        codec?.read(envelope, id)
     }
 
-    override suspend fun ready(): Boolean = request(null)?.second?.state == ProofState.READY
+    override suspend fun ready(): Boolean = request(PremiumProductId, null)?.proof?.state == ProofState.READY
 
-    override suspend fun verify(token: String): String? = request(token)?.first
+    override suspend fun verify(purchase: StorePurchase): VerifiedReceipt? = request(purchase.productId, purchase.token)
 
-    private suspend fun request(token: String?): Pair<String, SignedProof>? = withContext(Dispatchers.IO) {
+    private suspend fun request(product: String, token: String?): VerifiedReceipt? = withContext(Dispatchers.IO) {
         val id = installationId() ?: return@withContext null
         val nonce = randomProofId()
         val connection = URL(endpoint).openConnection() as HttpsURLConnection
         try {
-            val body = proofRequest(id, nonce, token).encodeToByteArray()
+            val body = proofRequest(id, nonce, product, token).encodeToByteArray()
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 8_000
@@ -245,9 +295,9 @@ private class HttpPremiumVerifier(
             val size = connection.inputStream.use { it.readNBytesCompat(buffer) }
             if (size > MaxProofBytes) return@withContext null
             val envelope = buffer.decodeToString(endIndex = size)
-            val parsed = codec?.read(envelope, id, epochSeconds(), nonce, token?.let(::tokenHash) ?: "")
+            val parsed = codec?.read(envelope, id, nonce, token?.let(::tokenHash) ?: "", product)
                 ?: return@withContext null
-            envelope to parsed
+            VerifiedReceipt(envelope, parsed)
         } catch (_: java.io.IOException) {
             null
         } finally {

@@ -83,6 +83,7 @@ fun ExamResultScreen(
     modifier: Modifier = Modifier,
     onNewExam: (ExamMode) -> Unit,
     onStudy: () -> Unit,
+    trialReview: Boolean = false,
 ) {
     val model: ExamResultViewModel = viewModel(
         key = "result:$attemptId",
@@ -128,10 +129,10 @@ fun ExamResultScreen(
                         item {
                             ProgressMessage(
                                 "Brak zapisanego wyniku",
-                                "Zakończone próby znajdziesz w historii egzaminów.",
+                                if (trialReview) "Wróć do ekranu głównego." else "Zakończone próby znajdziesz w historii egzaminów.",
                                 PrawkoSymbol.ARCHIVE,
-                                "Zobacz historię",
-                                onHistory,
+                                if (trialReview) "Wróć" else "Zobacz historię",
+                                if (trialReview) onBack else onHistory,
                             )
                         }
                     } else {
@@ -141,6 +142,7 @@ fun ExamResultScreen(
                         item(key = "actions") {
                             ResultActions(
                                 result = result,
+                                trialReview = trialReview,
                                 onReview = {
                                     showReview = true
                                     scrollToReview = true
@@ -173,12 +175,13 @@ fun ExamResultScreen(
                                     }
                                 }
                             }
-                            val answers = if (showAll) result.answers else result.mistakes
+                            val reviewable = if (showAll) result.answers else result.mistakes
+                            val answers = if (trialReview) reviewable.filter { it.chosen != null } else reviewable
                             if (answers.isEmpty()) {
                                 item(key = "all-correct") {
                                     ProgressMessage(
-                                        "Wszystkie odpowiedzi poprawne",
-                                        "W tej próbie nie ma pytań do powtórki.",
+                                        "Brak odpowiedzi do przejrzenia",
+                                        "W tej próbie nie ma zapisanych odpowiedzi pasujących do tego widoku.",
                                         PrawkoSymbol.CHECK,
                                     )
                                 }
@@ -198,6 +201,7 @@ fun ExamResultScreen(
 @Composable
 private fun ResultActions(
     result: ExamReview,
+    trialReview: Boolean,
     onReview: () -> Unit,
     onNewExam: () -> Unit,
     onStudy: () -> Unit,
@@ -206,6 +210,10 @@ private fun ResultActions(
 ) {
     ContentCard {
         PrawkoPrimaryButton("Przejrzyj odpowiedzi", onReview, Modifier.fillMaxWidth(), PrawkoSymbol.LIST)
+        if (trialReview) {
+            OutlinedButton(onClick = onNewExam, modifier = Modifier.fillMaxWidth()) { Text("Wróć do egzaminów") }
+            return@ContentCard
+        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.3f) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -13,6 +13,8 @@ import pl.prawko.app.domain.QuestionType
 import pl.prawko.app.domain.exam.ExamCompletion
 import pl.prawko.app.domain.exam.ExamMode
 
+internal enum class ExamTrialUse { NONE, RESERVED, USED }
+
 @Entity(
     tableName = "exam_attempts",
     indices = [
@@ -35,6 +37,7 @@ internal data class ExamAttemptEntity(
     @ColumnInfo(defaultValue = "WORD") val mode: ExamMode,
     val waitingForMediaSinceMs: Long?,
     @ColumnInfo(defaultValue = "0") val mediaWaitMs: Long,
+    @ColumnInfo(defaultValue = "'NONE'") val trialUse: ExamTrialUse = ExamTrialUse.NONE,
 )
 
 @Entity(

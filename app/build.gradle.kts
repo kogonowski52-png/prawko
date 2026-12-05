@@ -133,7 +133,7 @@ android {
 
     sourceSets {
         named("debug") {
-            java.srcDir("src/noPlayBilling/java")
+            java.srcDir(if (qaMode) "src/qaPremium/java" else "src/noPlayBilling/java")
             java.srcDir(if (previewMode) "src/catalogPreview/java" else "src/noCatalogPreview/java")
             java.srcDir(if (debugMediaNetwork) "src/mediaNetwork/java" else "src/noMediaNetwork/java")
             if (debugMediaNetwork) manifest.srcFile("src/mediaNetwork/AndroidManifest.xml")
@@ -189,8 +189,8 @@ if (qaMode) {
     }
     androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(3)
-            output.versionName.set("1.8.0-QA")
+            output.versionCode.set(4)
+            output.versionName.set("1.9.0-QA")
         }
     }
 }

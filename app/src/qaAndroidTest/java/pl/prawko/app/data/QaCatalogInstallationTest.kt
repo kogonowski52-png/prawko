@@ -21,6 +21,7 @@ import pl.prawko.app.data.importing.CatalogAssetPath
 import pl.prawko.app.data.importing.installBundledCatalog
 import pl.prawko.app.data.importing.readQaCatalog
 import pl.prawko.app.data.local.DatasetSource
+import pl.prawko.app.data.local.MIGRATION_10_11
 import pl.prawko.app.data.local.PrawkoDatabase
 import pl.prawko.app.data.local.RoomStudyProgressRepository
 import pl.prawko.app.data.theory.MIGRATION_9_10
@@ -66,7 +67,7 @@ class QaCatalogInstallationTest {
                     database.execSQL("INSERT INTO road_sign_progress VALUES ('DEMO-QA', NULL, 1, 0, 0, 0, 0, 0)")
                 }
             }
-            val database = Room.databaseBuilder(context, PrawkoDatabase::class.java, name).addMigrations(MIGRATION_9_10).build()
+            val database = Room.databaseBuilder(context, PrawkoDatabase::class.java, name).addMigrations(MIGRATION_9_10, MIGRATION_10_11).build()
             try {
                 assertTrue(installBundledCatalog(context.assets, database, qaCatalogSha = checksum))
                 val dao = database.questionDao()
@@ -89,7 +90,7 @@ class QaCatalogInstallationTest {
                 val progress = RoomStudyProgressRepository(database, category)
                 assertTrue(progress.observeProgress(version).first().getValue(questionId).isFavorite)
                 val connection = database.openHelper.readableDatabase
-                assertEquals(10, connection.version)
+                assertEquals(11, connection.version)
                 connection.query("SELECT favorite FROM road_sign_progress WHERE signId = 'DEMO-QA'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals(1, cursor.getInt(0))

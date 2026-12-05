@@ -35,7 +35,7 @@ import pl.prawko.app.ui.theme.PrawkoPalette
 import pl.prawko.app.ui.theme.PrawkoTheme
 
 @Composable
-fun OnboardingScreen(onComplete: () -> Unit, modifier: Modifier = Modifier) {
+fun OnboardingScreen(onComplete: () -> Unit, modifier: Modifier = Modifier, trial: Boolean = false) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 740.dp && LocalDensity.current.fontScale <= 1.3f
         Column(
@@ -50,11 +50,11 @@ fun OnboardingScreen(onComplete: () -> Unit, modifier: Modifier = Modifier) {
             if (wide) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Welcome(Modifier.weight(1.05f))
-                    StartLearning(onComplete, Modifier.weight(1f))
+                    StartLearning(onComplete, Modifier.weight(1f), trial)
                 }
             } else {
                 Welcome()
-                StartLearning(onComplete)
+                StartLearning(onComplete, trial = trial)
             }
         }
     }
@@ -78,11 +78,16 @@ private fun Welcome(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StartLearning(onComplete: () -> Unit, modifier: Modifier = Modifier) {
+private fun StartLearning(onComplete: () -> Unit, modifier: Modifier = Modifier, trial: Boolean) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ContentCard {
-            Feature(PrawkoSymbol.BOOK, "Nauka pytań", "Odpowiadaj we własnym tempie i wracaj do błędów.")
-            Feature(PrawkoSymbol.EXAM, "Egzaminy próbne", "Wybierz symulację WORD lub szybki egzamin.")
+            if (trial) {
+                Feature(PrawkoSymbol.EXAM, "Dwa darmowe egzaminy WORD", "Sprawdź się w pełnym egzaminie i przejrzyj swoje odpowiedzi.")
+                Feature(PrawkoSymbol.BOOK, "Nauka z Zdajko Premium", "Odblokuj wszystkie moduły na wybrany okres.")
+            } else {
+                Feature(PrawkoSymbol.BOOK, "Nauka pytań", "Odpowiadaj we własnym tempie i wracaj do błędów.")
+                Feature(PrawkoSymbol.EXAM, "Egzaminy próbne", "Wybierz symulację WORD lub szybki egzamin.")
+            }
             Feature(PrawkoSymbol.SHIELD, "Postęp na urządzeniu", "Wyniki i ulubione zapisują się bez zakładania konta.")
         }
         PrawkoPrimaryButton("Przejdź do pulpitu", onComplete, Modifier.fillMaxWidth())

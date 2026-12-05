@@ -32,7 +32,139 @@ function purchased(): array
     ];
 }
 
+function prepaid(string $base, int $until, string $state = 'SUBSCRIPTION_STATE_ACTIVE'): array
+{
+    return [
+        'subscriptionState' => $state,
+        'lineItems' => [[
+            'productId' => PREPAID_PRODUCT,
+            'offerDetails' => ['basePlanId' => $base],
+            'prepaidPlan' => [],
+            'expiryTime' => gmdate('Y-m-d\TH:i:s\Z', $until),
+        ]],
+        'acknowledgementState' => 'ACKNOWLEDGEMENT_STATE_PENDING',
+    ];
+}
+
+$now = 1_800_000_000;
+$token = 'SYNTHETIC-token-for-tests';
+
 $tests = [
+    'three prepaid plans use the subscription expiry and extension time' => static function () use ($token, $now): void {
+        foreach (array_keys(PREPAID_PLANS) as $plan) {
+            $data = prepaid($plan, $now + 967);
+            $data['lineItems'][0]['prepaidPlan']['allowExtendAfterTime'] = gmdate('Y-m-d\TH:i:s\Z', $now + 273);
+            same(classifyPrepaid(200, $data, $token, $now), [
+                'ENTITLED', true, ['basePlanId' => $plan, 'paidUntil' => $now + 967, 'extendAfter' => $now + 273],
+            ]);
+        }
+    },
+    'invalid, foreign, recurring, expired and replaced prepaid purchases cannot grant access' => static function () use ($token, $now): void {
+        $valid = prepaid('month', $now + 3_000);
+        $invalid = [
+            prepaid('foreign', $now + 3_000),
+            prepaid('month', $now + 3_000, 'SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED'),
+            $valid + ['packageName' => 'pl.prawko.app.qa'],
+            $valid + ['canceledStateContext' => ['replacementCancellation' => []]],
+        ];
+        $recurring = $valid;
+        unset($recurring['lineItems'][0]['prepaidPlan']);
+        $recurring['lineItems'][0]['autoRenewingPlan'] = ['autoRenewEnabled' => true];
+        $invalid[] = $recurring;
+        $wrongProduct = $valid;
+        $wrongProduct['lineItems'][0]['productId'] = 'another_product';
+        $invalid[] = $wrongProduct;
+        foreach ($invalid as $data) same(classifyPrepaid(200, $data, $token, $now), ['REVOKED', false, []]);
+        same(classifyPrepaid(200, prepaid('month', $now), $token, $now), ['EXPIRED', false, []]);
+        same(classifyPrepaid(410, ['error' => []], $token, $now), ['REVOKED', false, []]);
+        $pending = prepaid('month', $now + 3_000, 'SUBSCRIPTION_STATE_PENDING');
+        same(classifyPrepaid(200, $pending, $token, $now), ['PENDING', false, []]);
+    },
+    'prepaid topup is acknowledged once and confirms an acknowledgement race' => static function () use ($token, $now): void {
+        $data = prepaid('quarter', $now + 20_000_000);
+        $data['linkedPurchaseToken'] = 'SYNTHETIC-prior-purchase';
+        $data['lineItems'][] = prepaid('week', $now + 3600)['lineItems'][0];
+        $acks = 0;
+        $publisher = static function (string $url, ?string $body = null) use (&$data, &$acks, $token): array {
+            if ($body === null) {
+                same($url, PUBLISHER . '/purchases/subscriptionsv2/tokens/' . $token);
+                return [200, $data];
+            }
+            same($url, PUBLISHER . '/purchases/subscriptions/' . PREPAID_PRODUCT . '/tokens/' . $token . ':acknowledge');
+            same($body, '{}');
+            $acks++;
+            $data['acknowledgementState'] = 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';
+            return [409, []];
+        };
+        $expected = ['ENTITLED', ['basePlanId' => 'quarter', 'paidUntil' => $now + 20_000_000]];
+        same(checkPrepaid($token, $publisher, $now), $expected);
+        same(checkPrepaid($token, $publisher, $now), $expected);
+        same($acks, 1);
+    },
+    'checkout readiness requires the matching prepaid product, period and plan' => static function (): void {
+        $product = [
+            'packageName' => APP_PACKAGE,
+            'productId' => PREPAID_PRODUCT,
+            'basePlans' => [[
+                'basePlanId' => 'week', 'state' => 'ACTIVE', 'prepaidBasePlanType' => ['billingPeriodDuration' => 'P1W'],
+            ]],
+        ];
+        verifyPrepaidProduct(static function ($url) use ($product): array {
+            same($url, PUBLISHER . '/subscriptions/' . PREPAID_PRODUCT);
+            return [200, $product];
+        });
+        $product['basePlans'][0]['prepaidBasePlanType']['billingPeriodDuration'] = 'P1Y';
+        try {
+            verifyPrepaidProduct(static fn () => [200, $product]);
+            throw new LogicException('Non-matching period was accepted');
+        } catch (RuntimeException) {
+            // An unsupported plan cannot enable checkout.
+        }
+    },
+    'signed v2 receipts cannot grant longer than expiry or the offline verification window' => static function () use ($token, $now): void {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        $request = requestData(json(['v' => 2, 'productId' => PREPAID_PRODUCT, 'installation' => str_repeat('I', 43),
+            'nonce' => str_repeat('N', 43), 'purchaseToken' => $token]));
+        foreach ([$now + 601, $now + 21_000_000] as $until) {
+            $receipt = responseProof($request, 'ENTITLED', $key, $now, ['basePlanId' => 'month', 'paidUntil' => $until]);
+            $payload = base64_decode(strtr($receipt['payload'], '-_', '+/'), true);
+            $sig = base64_decode(strtr($receipt['signature'], '-_', '+/'), true);
+            same(openssl_verify($payload, $sig, openssl_pkey_get_details($key)['key'], OPENSSL_ALGO_SHA256), 1);
+            $claims = json_decode($payload, true, 16, JSON_THROW_ON_ERROR);
+            same($claims['basePlanId'], 'month');
+            same($claims['paidUntil'], $until);
+            same($claims['expiresAt'], min($until, $now + PREPAID_PROOF_SECONDS));
+        }
+        try {
+            requestData(json(array_replace($request, ['productId' => 'foreign'])));
+            throw new LogicException('Foreign product was accepted');
+        } catch (InvalidArgumentException) {
+            // Other products cannot use the verification endpoint.
+        }
+    },
+    'private SQLite request budget rejects replay and excessive purchase verification' => static function () use ($token, $now): void {
+        $db = new SQLite3(':memory:');
+        $request = ['installation' => str_repeat('I', 43), 'nonce' => str_repeat('N', 43), 'purchaseToken' => $token];
+        checkRequestBudget($db, $request, '127.0.0.1', $now);
+        try {
+            checkRequestBudget($db, $request, '127.0.0.1', $now);
+            throw new LogicException('Replay was accepted');
+        } catch (VerificationLimit $error) {
+            same($error->getCode(), 409);
+        }
+        for ($count = 1; $count < 12; $count++) {
+            $request['nonce'] = base64Url(hash('sha256', (string) $count, true));
+            checkRequestBudget($db, $request, '127.0.0.1', $now);
+        }
+        $request['nonce'] = str_repeat('P', 43);
+        try {
+            checkRequestBudget($db, $request, '127.0.0.1', $now);
+            throw new LogicException('Request exceeded the budget');
+        } catch (VerificationLimit $error) {
+            same($error->getCode(), 429);
+        }
+        checkRequestBudget($db, $request, '127.0.0.1', $now + 60);
+    },
     'pending, refunded and canceled purchases' => static function (): void {
         $data = purchased();
         $data['purchaseStateContext']['purchaseState'] = 'PENDING';

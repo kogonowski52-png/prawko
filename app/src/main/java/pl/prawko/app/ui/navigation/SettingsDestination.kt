@@ -30,14 +30,15 @@ internal fun SettingsDestination(
     onTestTools: (() -> Unit)?,
     onPremium: (() -> Unit)? = null,
     premiumActive: Boolean = false,
+    showOffline: Boolean = true,
     category: LicenseCategory = LicenseCategory.B,
     onCategories: (() -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    val overview by produceState<CatalogSettingsOverview?>(null, version, features) {
+    val overview by produceState<CatalogSettingsOverview?>(null, version, features, showOffline) {
         value = null
-        value = if (version == null) {
+        value = if (!showOffline) null else if (version == null) {
             CatalogSettingsOverview(0, OfflineSettingsSummary("Zdjęcia i filmy pojawią się po dodaniu pytań."))
         } else {
             try {
@@ -59,6 +60,7 @@ internal fun SettingsDestination(
         onTestTools = onTestTools,
         onPremium = onPremium,
         premiumActive = premiumActive,
+        showOffline = showOffline,
         category = category,
         onCategories = onCategories,
         onPrivacyPolicy = privacyUrl?.let { url ->

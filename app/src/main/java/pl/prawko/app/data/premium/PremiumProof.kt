@@ -10,22 +10,24 @@ import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.X509EncodedKeySpec
 import kotlin.io.encoding.Base64
-import pl.prawko.app.domain.premium.AllowedClockSkew
+import pl.prawko.app.domain.premium.LifetimeProductId
 import pl.prawko.app.domain.premium.OfflineAccessSeconds
 import pl.prawko.app.domain.premium.PremiumEntitlement
 import pl.prawko.app.domain.premium.PremiumPackage
+import pl.prawko.app.domain.premium.PremiumPlan
 import pl.prawko.app.domain.premium.PremiumProductId
 
 private val Base64Url = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+private val TokenHashPattern = Regex("[a-f0-9]{64}")
 
 internal fun randomProofId(): String = Base64Url.encode(ByteArray(32).also(SecureRandom()::nextBytes))
 
 internal fun tokenHash(token: String): String =
     MessageDigest.getInstance("SHA-256").digest(token.toByteArray(UTF_8)).toHexString()
 
-internal enum class ProofState { READY, ENTITLED, PENDING, REVOKED }
+internal enum class ProofState { READY, ENTITLED, PENDING, EXPIRED, REVOKED }
 
-internal data class SignedProof(val state: ProofState, val entitlement: PremiumEntitlement?)
+internal data class SignedProof(val state: ProofState, val issuedAt: Long, val entitlement: PremiumEntitlement? = null)
 
 internal class PremiumProof(publicKeyBase64: String) {
     private val key = KeyFactory.getInstance("RSA")
@@ -36,16 +38,16 @@ internal class PremiumProof(publicKeyBase64: String) {
     fun read(
         envelope: String,
         installation: String,
-        now: Long,
         nonce: String? = null,
         tokenHash: String? = null,
+        productId: String? = null,
     ): SignedProof? = try {
-        parse(envelope, installation, now, nonce, tokenHash)
+        parse(envelope, installation, nonce, tokenHash, productId)
     } catch (_: Exception) {
         null
     }
 
-    private fun parse(envelope: String, installation: String, now: Long, nonce: String?, tokenHash: String?): SignedProof? {
+    private fun parse(envelope: String, installation: String, nonce: String?, tokenHash: String?, productId: String?): SignedProof? {
         val outer = JsonParser.parseString(envelope).asJsonObject
         val payload = Base64Url.decode(outer.get("payload").asString)
         val signature = Base64Url.decode(outer.get("signature").asString)
@@ -55,27 +57,35 @@ internal class PremiumProof(publicKeyBase64: String) {
         }.verify(signature)
         if (!valid) return null
         val claims = JsonParser.parseString(String(payload, UTF_8)).asJsonObject
+        val product = claims.get("productId").asString
         if (
-            claims.get("v").asInt != 1 || claims.get("packageName").asString != PremiumPackage ||
-            claims.get("productId").asString != PremiumProductId ||
-            claims.get("installation").asString != installation ||
-            nonce != null && claims.get("nonce").asString != nonce
+            claims.get("v").asInt != 2 || claims.get("packageName").asString != PremiumPackage ||
+            product !in setOf(PremiumProductId, LifetimeProductId) || productId != null && productId != product ||
+            claims.get("installation").asString != installation || nonce != null && claims.get("nonce").asString != nonce
         ) return null
         val state = ProofState.valueOf(claims.get("status").asString)
         val issued = claims.get("issuedAt").asLong
         val expires = claims.get("expiresAt").asLong
-        if (issued !in 1..now + AllowedClockSkew || expires <= now || expires - issued !in 1..OfflineAccessSeconds) return null
-        if (nonce != null && issued < now - AllowedClockSkew) return null
+        if (issued <= 0 || expires <= issued || expires - issued > OfflineAccessSeconds) return null
         val digest = claims.get("tokenHash")?.asString.orEmpty()
         if (tokenHash != null && digest != tokenHash) return null
-        if (state == ProofState.ENTITLED && !digest.matches(Regex("[a-f0-9]{64}"))) return null
-        return SignedProof(state, if (state == ProofState.ENTITLED) PremiumEntitlement(digest, issued, expires) else null)
+        if (state != ProofState.ENTITLED) return SignedProof(state, issued)
+        if (!TokenHashPattern.matches(digest)) return null
+        val base = claims.get("basePlanId")?.asString
+        val paidUntil = claims.get("paidUntil")?.asLong
+        val extendAfter = claims.get("extendAfter")?.asLong
+        val plan = PremiumPlan.entries.find { it.id == base }
+        if (product == PremiumProductId && (plan == null || paidUntil == null || paidUntil < expires)) return null
+        if (product == LifetimeProductId && (base != null || paidUntil != null || extendAfter != null)) return null
+        return SignedProof(state, issued, PremiumEntitlement(digest, issued, expires, plan, paidUntil, extendAfter))
     }
 }
 
-internal fun proofRequest(installation: String, nonce: String, token: String?): String =
+internal fun proofRequest(installation: String, nonce: String, product: String, token: String?): String =
     JsonObject().apply {
+        addProperty("v", 2)
         addProperty("installation", installation)
         addProperty("nonce", nonce)
+        addProperty("productId", product)
         token?.let { addProperty("purchaseToken", it) }
     }.toString()
