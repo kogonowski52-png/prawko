@@ -19,12 +19,22 @@ from prepare_play_catalog import BASE_URL, INDEX_LIMIT, SHA256, validate_index, 
 from import_questions import MAX_BUNDLE_BYTES
 from sign_catalog_test import java_tool
 from road_signs_catalog import ASSET_ROOT as SIGN_ASSET_ROOT, validate_bundle as validate_road_signs
+from theory_course import DEFAULT_ASSETS, verify_pack as validate_theory_pack
 
 
 APP_ID = "pl.prawko.app"
 APP_LABEL = "Zdajko"
 CATALOG_ASSET = "base/assets/catalog/questions.json"
 BUNDLE_ASSETS = {CATALOG_ASSET, "base/assets/licenses/dm_sans_ofl.txt"}
+THEORY_FILES = frozenset({
+    "explanations.json", "lessons.json", "topics-questions.json",
+    "lessons/manewry-01.json", "lessons/pierwszenstwo-01.json",
+    "lessons/podstawy-01.json", "lessons/postoj-01.json",
+    "lessons/predkosc-01.json", "lessons/skrzyzowania-01.json",
+    "lessons/uczestnicy-01.json", "lessons/znaki-01.json",
+})
+THEORY_ROOT = "base/assets/theory/"
+THEORY_ASSETS = {THEORY_ROOT + name for name in THEORY_FILES}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 VERSION_NAME = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}")
 REQUIRED_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
@@ -132,6 +142,26 @@ def inspect_manifest(manifest: XML.Element, code: int, version_name: str) -> Non
             raise ValueError("Wydanie wymaga Google Play Billing Library 9.1.0.")
 
 
+def verify_theory_assets(archive, catalog):
+    # The release's exact editorial files must be present and byte-identical
+    # to the reviewed source checkout. No arbitrary theory assets are allowed.
+    for name in sorted(THEORY_FILES):
+        expected = (DEFAULT_ASSETS / "theory" / name).read_bytes()
+        with archive.open(THEORY_ROOT + name) as stream:
+            actual = stream.read(len(expected) + 1)
+        if actual != expected:
+            raise ValueError(f"Plik teorii w AAB różni się od zatwierdzonego źródła: {name}")
+    expected_signs = (DEFAULT_ASSETS / "road-signs" / "catalog.json").read_bytes()
+    with archive.open(SIGN_ASSET_ROOT + "catalog.json") as stream:
+        if stream.read(len(expected_signs) + 1) != expected_signs:
+            raise ValueError("Katalog znaków w AAB różni się od źródła teorii.")
+    report = validate_theory_pack(DEFAULT_ASSETS / "theory",
+                                  {q["id"]: q for q in catalog["questions"]},
+                                  DEFAULT_ASSETS / "road-signs")
+    print(f"Sprawdzono teorię {report['version']}: {report['lessons_verified']} lekcji, "
+          f"{report['explanations_verified']} wyjaśnień i {len(THEORY_FILES)} plików.")
+
+
 def inspect_bundle(bundle: Path, bundletool: Path, sha: str, code: int, version_name: str) -> None:
     if not 1 <= code <= 2_100_000_000 or not VERSION_NAME.fullmatch(version_name):
         raise ValueError("Niepoprawne versionCode lub versionName.")
@@ -143,9 +173,17 @@ def inspect_bundle(bundle: Path, bundletool: Path, sha: str, code: int, version_
     if options.get("optimizations", {}).get("uncompressNativeLibraries", {}).get("alignment") != "PAGE_ALIGNMENT_16K":
         raise ValueError("Nieprawidłowe wyrównanie bibliotek natywnych dla stron pamięci 16 KB.")
     with ZipFile(bundle) as archive:
-        assets = {name for name in archive.namelist() if not name.endswith("/") and "/assets/" in name}
-        if {name for name in assets if not name.startswith(SIGN_ASSET_ROOT)} != BUNDLE_ASSETS:
-            raise ValueError("Bundle powinien zawierać zatwierdzone katalogi i licencję kroju pisma jako jedyne pliki assets.")
+        entries = [name for name in archive.namelist() if not name.endswith("/") and "/assets/" in name]
+        assets = set(entries)
+        if len(entries) != len(assets):
+            raise ValueError("AAB zawiera zduplikowane pliki assets.")
+        has_theory = tuple(map(int, version_name.split("."))) >= (1, 9, 0)
+        expected = BUNDLE_ASSETS | (THEORY_ASSETS if has_theory else set())
+        actual = {name for name in assets if not name.startswith(SIGN_ASSET_ROOT)}
+        if actual != expected:
+            raise ValueError("Bundle powinien zawierać zatwierdzone katalogi i licencję kroju pisma jako jedyne pliki assets. "
+                             f"Brakujące: {sorted(expected - actual)}; nadmiarowe: {sorted(actual - expected)}.")
+
         signs = validate_road_signs(archive)
         if signs is not None:
             print(f"Sprawdzono katalog znaków {signs['version']}: {signs['signs']} znaków i {signs['graphics']} grafik.")
@@ -153,7 +191,11 @@ def inspect_bundle(bundle: Path, bundletool: Path, sha: str, code: int, version_
             catalog = stream.read(MAX_BUNDLE_BYTES + 1)
         if len(catalog) > MAX_BUNDLE_BYTES:
             raise ValueError("Katalog w AAB przekracza limit rozmiaru.")
-        validate_release(catalog, sha)
+        approved = validate_release(catalog, sha)
+        if has_theory:
+            if signs is None:
+                raise ValueError("Wydanie z teorią wymaga katalogu znaków.")
+            verify_theory_assets(archive, approved)
     print(f"Sprawdzono AAB {APP_ID}, {version_name} ({code}), API 36 i zgodność katalogu w pakiecie.")
 
 
